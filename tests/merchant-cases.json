@@ -1,0 +1,23 @@
+{
+  "_comment": "Merchant normalization for the AI analyst. Shared by MerchantNamesTests (C#) and the eval's Python port. key = MerchantNames.Key; groups = MerchantNames.Canonicalize (raw spellings as stored, with repeats).",
+  "cases": [
+    { "raw": "JOLLIBEE FOODS CORP", "key": "jollibee" },
+    { "raw": "Jollibee", "key": "jollibee" },
+    { "raw": "Mercury Drug Corp.", "key": "mercurydrug" },
+    { "raw": "MERCURY DRUG", "key": "mercurydrug" },
+    { "raw": "S&R", "key": "sr" },
+    { "raw": "7-Eleven", "key": "7eleven" },
+    { "raw": "7 ELEVEN", "key": "7eleven" },
+    { "raw": "Puregold Price Club, Inc.", "key": "puregoldpriceclub" },
+    { "raw": "Corp", "key": "" },
+    { "raw": "!!!", "key": "" },
+    { "raw": "", "key": "" },
+    { "raw": "  Shell  ", "key": "shell" }
+  ],
+  "groups": [
+    { "raw": ["JOLLIBEE FOODS CORP", "Jollibee", "jollibee"], "display": "Jollibee" },
+    { "raw": ["Mercury Drug Corp.", "MERCURY DRUG"], "display": "Mercury Drug" },
+    { "raw": ["Puregold Price Club, Inc.", "PUREGOLD"], "display": "Puregold" },
+    { "raw": ["Tindahan ni Aling Nena", "Tindahan ni Aling Nena", "TINDAHAN NI ALING NENA"], "display": "Tindahan ni Aling Nena" }
+  ]
+}

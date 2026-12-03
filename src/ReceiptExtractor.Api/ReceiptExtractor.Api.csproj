@@ -23,6 +23,9 @@
   <ItemGroup>
     <!-- Image for made-up seed receipts (Seeding/SampleReceipts.cs), which have no photo. -->
     <EmbeddedResource Include="Seeding\sample-receipt.png" LogicalName="sample-receipt.png" />
+    <!-- AI analyst data files (Analyst/), read by name, e.g. analyst/views.sql. -->
+    <EmbeddedResource Include="Analyst\*.json;Analyst\*.sql" LogicalName="analyst/%(Filename)%(Extension)" />
+    <Content Remove="Analyst\*.json" />
   </ItemGroup>
 
   <!--
