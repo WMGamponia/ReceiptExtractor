@@ -61,6 +61,7 @@ public sealed class AnalystConnection : IDisposable
             }
 
             Execute(connection, ReadResource("analyst/views.sql"));
+            Materialize(connection);
 
             var unconfirmed = Count(connection,
                 "SELECT count(*) FROM main.Receipts WHERE Status IN ('Queued', 'Processing', 'Extracted', 'NeedsReview')");
@@ -84,6 +85,21 @@ public sealed class AnalystConnection : IDisposable
             ?? throw new InvalidOperationException($"Embedded resource {logicalName} is missing.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// Replaces each view with a temp table holding its rows. The model's SQL then never needs to read a base table,
+    /// so SqlGuard can deny every base-table read outright. (With live views it would have to allow base-table reads
+    /// "inside a view", and SQLite reports a CTE named like a view the same way, so a query could fake one.)
+    /// </summary>
+    private static void Materialize(SqliteConnection connection)
+    {
+        foreach (var view in ViewNames)
+            Execute(connection, $"CREATE TEMP TABLE \"{view}_rows\" AS SELECT * FROM temp.\"{view}\"");
+        foreach (var view in ViewNames)
+            Execute(connection, $"DROP VIEW temp.\"{view}\"");
+        foreach (var view in ViewNames)
+            Execute(connection, $"ALTER TABLE temp.\"{view}_rows\" RENAME TO \"{view}\"");
     }
 
     private static void Execute(SqliteConnection connection, string sql)
