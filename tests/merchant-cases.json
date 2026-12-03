@@ -12,7 +12,12 @@
     { "raw": "Corp", "key": "" },
     { "raw": "!!!", "key": "" },
     { "raw": "", "key": "" },
-    { "raw": "  Shell  ", "key": "shell" }
+    { "raw": "  Shell  ", "key": "shell" },
+    { "raw": "PIÑA COLADA HAUS", "key": "piñacoladahaus" },
+    { "raw": "Café ½ Price", "key": "caféprice" },
+    { "raw": "İNASAL", "key": "İnasal" },
+    { "raw": "Max's Restaurant", "key": "maxsrestaurant" },
+    { "raw": "Shell Ⅲ", "key": "shell" }
   ],
   "groups": [
     { "raw": ["JOLLIBEE FOODS CORP", "Jollibee", "jollibee"], "display": "Jollibee" },
