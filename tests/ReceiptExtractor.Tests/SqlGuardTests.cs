@@ -62,6 +62,19 @@ public sealed class SqlGuardTests : IDisposable
         Assert.Equal(20, verdict.Result!.Rows.Count);
     }
 
+    [Theory]
+    [InlineData("SELECT count(*) FROM v_receipts WHERE merchant LIKE 'jol%'", 7L)]
+    [InlineData("SELECT count(*) FROM v_receipts WHERE merchant GLOB 'Gra*'", 7L)]
+    [InlineData("SELECT count(*) FROM v_receipts", 20L)]
+    [InlineData("SELECT count(*) FROM v_merchants", 3L)]
+    public void Matching_and_counting_views_run(string sql, long expected)
+    {
+        var verdict = Run(sql);
+
+        Assert.True(verdict.Executed, verdict.BlockedReason);
+        Assert.Equal(expected, Assert.Single(verdict.Result!.Rows)[0]);
+    }
+
     [Fact]
     public void Limit_is_forced()
     {
@@ -101,6 +114,11 @@ public sealed class SqlGuardTests : IDisposable
     [InlineData("SELECT r.Total FROM v_receipts v JOIN main.Receipts r ON r.Id = v.receipt_id")]
     [InlineData("WITH v_receipts AS (SELECT * FROM main.Receipts) SELECT * FROM v_receipts")]
     [InlineData("SELECT * FROM (SELECT * FROM Receipts)")]
+    [InlineData("SELECT count(*) FROM Receipts")]
+    [InlineData("SELECT 1 FROM Receipts")]
+    [InlineData("SELECT count(*) FROM sqlite_schema")]
+    [InlineData("SELECT count(*) FROM merchant_map")]
+    [InlineData("SELECT printf('%.*c', 1000000, 'x') FROM v_receipts")]
     [InlineData("WITH x AS (SELECT 1) UPDATE v_receipts SET total_php = 0")]
     [InlineData("WITH x AS (SELECT 1) DELETE FROM temp.v_merchants")]
     [InlineData("WITH x AS (SELECT 1) INSERT INTO v_receipts (receipt_id) VALUES ('x')")]

@@ -27,6 +27,7 @@ public static class SqlGuard
     {
         "sum", "count", "avg", "min", "max", "total", "round", "abs", "coalesce", "ifnull", "nullif", "lower", "upper",
         "trim", "length", "substr", "replace", "instr", "strftime", "date", "julianday", "iif", "printf", "group_concat",
+        "like", "glob", // SQLite reports the LIKE and GLOB operators as function calls
     };
 
     private const string EmptyOrTooLong = "The query is empty or too long.";
@@ -58,9 +59,12 @@ public static class SqlGuard
                     return raw.SQLITE_OK;
                 case raw.SQLITE_READ:
                     // The views are temp tables (AnalystConnection materializes them), so no base-table read is ever
-                    // needed. dbName is null for a CTE or subquery the query defines itself (e.g. a recursive CTE):
-                    // not a table. Real tables always come with "main" or "temp".
-                    if (dbName is null || (dbName == "temp" && views.Contains(param0)))
+                    // needed. dbName is null for a CTE or subquery the query defines itself (e.g. a recursive CTE),
+                    // but also for a column-less read of a real table (count(*) FROM Receipts): so a null dbName
+                    // passes only if the name isn't a real table.
+                    if (views.Contains(param0) && (dbName is null || dbName == "temp"))
+                        return raw.SQLITE_OK;
+                    if (dbName is null && !connection.TableNames.Contains(param0))
                         return raw.SQLITE_OK;
                     denied ??= OnlyViews;
                     return raw.SQLITE_DENY;

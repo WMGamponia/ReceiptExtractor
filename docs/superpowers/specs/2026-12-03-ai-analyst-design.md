@@ -138,8 +138,10 @@ local and cloud. `schema_version` = SHA-256 (first 12 hex) of `views.sql` + `sch
 3. **Authorizer** (SQLitePCLRaw `sqlite3_set_authorizer` on the connection's handle): allow `SQLITE_SELECT`,
    `SQLITE_READ` only on the `temp` view tables (and CTEs/subqueries the query defines itself), `SQLITE_FUNCTION` only for an allowlist
    (`sum, count, avg, min, max, total, round, abs, coalesce, ifnull, nullif, lower, upper, trim, length, substr,
-   replace, instr, strftime, date, julianday, iif, printf, group_concat`; `CAST` and `LIKE` are operators, so
-   they aren't checked as functions). Everything else denied:
+   replace, instr, strftime, date, julianday, iif, printf, group_concat, like, glob`; SQLite reports the `LIKE`
+   and `GLOB` operators as functions, `CAST` is not checked). A column-less read with no database name
+   (`count(*) FROM t`) passes only if `t` isn't a real table. `SQLITE_LIMIT_LENGTH` caps any string or blob a query
+   builds at 100,000 bytes (e.g. `printf('%.*c', ...)`), which a timeout alone can't stop. Everything else denied:
    writes, `PRAGMA`, `ATTACH`, `DETACH`, transactions, `load_extension`, raw-table reads from the user's query.
    Base-table reads are always denied (the views are materialized; see section 1).
 4. **Statement checks** (`SqlGuard.cs`): `sqlite3_prepare` must leave an empty tail (exactly one statement,

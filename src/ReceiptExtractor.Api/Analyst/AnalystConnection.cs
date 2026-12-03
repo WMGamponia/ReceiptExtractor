@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace ReceiptExtractor.Api.Analyst;
 
@@ -19,6 +20,15 @@ public sealed class AnalystConnection : IDisposable
 
     /// <summary>Confirmed receipts without a date: not in the views.</summary>
     public int UndatedCount { get; private init; }
+
+    /// <summary>
+    /// Every real table name in main and temp, plus SQLite's own schema tables. SqlGuard needs them because SQLite
+    /// reports a column-less read (<c>count(*) FROM t</c>) without a database name, like a CTE.
+    /// </summary>
+    public IReadOnlySet<string> TableNames { get; private init; } = new HashSet<string>();
+
+    /// <summary>Longest string or blob a query may build (SQLITE_LIMIT_LENGTH), so a query can't exhaust memory.</summary>
+    public const int MaxValueLength = 100_000;
 
     private AnalystConnection(SqliteConnection connection) => Connection = connection;
 
@@ -66,8 +76,24 @@ public sealed class AnalystConnection : IDisposable
                 "SELECT count(*) FROM main.Receipts WHERE Status IN ('Queued', 'Processing', 'Extracted', 'NeedsReview')");
             var undated = Count(connection, "SELECT count(*) FROM main.Receipts WHERE Status = 'Confirmed' AND Date IS NULL");
 
+            var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "sqlite_schema", "sqlite_master", "sqlite_temp_schema", "sqlite_temp_master", "sqlite_sequence",
+            };
+            using (var read = connection.CreateCommand())
+            {
+                read.CommandText = "SELECT name FROM main.sqlite_schema WHERE type = 'table' UNION SELECT name FROM temp.sqlite_schema WHERE type = 'table'";
+                using var reader = read.ExecuteReader();
+                while (reader.Read())
+                    tables.Add(reader.GetString(0));
+            }
+
             Execute(connection, "PRAGMA query_only = ON");
-            return new AnalystConnection(connection) { UnconfirmedCount = unconfirmed, UndatedCount = undated };
+            raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_LENGTH, MaxValueLength);
+            return new AnalystConnection(connection)
+            {
+                UnconfirmedCount = unconfirmed, UndatedCount = undated, TableNames = tables,
+            };
         }
         catch
         {
