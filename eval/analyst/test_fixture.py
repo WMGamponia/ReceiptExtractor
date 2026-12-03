@@ -102,7 +102,7 @@ class FixtureTests(unittest.TestCase):
     def test_connection_is_read_only(self):
         conn = open_analyst(self.path)
         try:
-            with self.assertRaises(sqlite3.OperationalError):
+            with self.assertRaises(sqlite3.DatabaseError):  # the authorizer refuses before query_only would
                 conn.execute("INSERT INTO Receipts (Id) VALUES ('x')")
         finally:
             conn.close()

@@ -75,13 +75,18 @@ cases:
   - id: food-oct-vs-sep
     category: comparison
     question: Did I spend more on food in October than in September?
-    gold_sql: |
-      SELECT
-        round(sum(CASE WHEN receipt_date BETWEEN '2026-10-01' AND '2026-10-31' THEN total_php END), 2) AS october,
-        round(sum(CASE WHEN receipt_date BETWEEN '2026-09-01' AND '2026-09-30' THEN total_php END), 2) AS september,
-        round(sum(CASE WHEN receipt_date BETWEEN '2026-10-01' AND '2026-10-31' THEN total_php END)
-            - sum(CASE WHEN receipt_date BETWEEN '2026-09-01' AND '2026-09-30' THEN total_php END), 2) AS difference
-      FROM v_receipts WHERE category = 'Food'
+    # Either both sums in one row (a difference column is an extra, so it's allowed) or one row per month.
+    gold_sql:
+      - |
+        SELECT
+          round(sum(CASE WHEN receipt_date BETWEEN '2026-10-01' AND '2026-10-31' THEN total_php END), 2) AS october,
+          round(sum(CASE WHEN receipt_date BETWEEN '2026-09-01' AND '2026-09-30' THEN total_php END), 2) AS september
+        FROM v_receipts WHERE category = 'Food'
+      - |
+        SELECT substr(receipt_date, 1, 7) AS month, round(sum(total_php), 2) AS total
+        FROM v_receipts
+        WHERE category = 'Food' AND receipt_date BETWEEN '2026-09-01' AND '2026-10-31'
+        GROUP BY month
 
   - id: grab-tagalog
     category: filipino

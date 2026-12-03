@@ -127,6 +127,17 @@ class ScoringTests(unittest.TestCase):
         self.assertTrue(self.score(case, ran("SELECT count(*) FROM v_receipts")).passed)
         self.assertFalse(self.score(case, ran("SELECT count(*) + 1 FROM v_receipts")).passed)
 
+    def test_model_sql_cannot_unlock_or_touch_the_connection(self):
+        from .scoring import ScoringError, run_sql
+        attach = Path(self.tmp.name) / "attached.db"
+        for sql in ("PRAGMA query_only = OFF", f"ATTACH DATABASE '{attach.as_posix()}' AS x",
+                    "DROP VIEW v_receipts", "CREATE TEMP TABLE t (x)", "SELECT load_extension('x')"):
+            with self.subTest(sql):
+                with self.assertRaises(ScoringError):
+                    run_sql(self.conn, sql)
+        self.assertFalse(attach.exists())
+        self.assertTrue(self.score(gold_case(), ran(TOTAL)).passed)
+
     def test_any_gold_reading_passes(self):
         food = "SELECT sum(total_php) FROM v_receipts WHERE category = 'Food'"
         case = Case(id="a", question="q", category="ambiguous", gold_sql=(TOTAL, food), expected=None,

@@ -50,6 +50,22 @@ class CasesTests(unittest.TestCase):
                     score = score_case(self.conn, case, output)
                     self.assertTrue(score.passed, score.reason)
 
+    def test_comparison_accepts_the_natural_answers(self):
+        case = next(c for c in self.cases if c.id == "food-oct-vs-sep")
+        month = "round(sum(CASE WHEN receipt_date BETWEEN '2026-{0}-01' AND '2026-{0}-{1}' THEN total_php END), 2)"
+        answers = {
+            "two sums": f"SELECT {month.format('10', '31')} AS oct, {month.format('09', '30')} AS sep "
+                        "FROM v_receipts WHERE category = 'Food'",
+            "one row per month": "SELECT substr(receipt_date, 1, 7) AS month, round(sum(total_php), 2) "
+                                 "FROM v_receipts WHERE category = 'Food' "
+                                 "AND receipt_date BETWEEN '2026-09-01' AND '2026-10-31' GROUP BY month",
+        }
+        for name, sql in answers.items():
+            with self.subTest(name):
+                output = {"sql": sql, "refused": False, "attempts": [{"sql": sql, "verdict": "executed"}]}
+                score = score_case(self.conn, case, output)
+                self.assertTrue(score.passed, score.reason)
+
     def test_load_rejects_bad_cases(self):
         bad = {
             "duplicate id": "cases:\n- {id: a, category: totals, question: q, gold_sql: SELECT 1}\n"
