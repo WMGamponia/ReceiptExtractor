@@ -111,6 +111,16 @@ python eval/run_eval.py --offline --only vision --check   # score the committed 
 python -m unittest discover -s eval -p "test_*.py"        # scoring rules
 ```
 
+The AI analyst's eval lives in `eval/analyst/`. It runs questions against `fixture.db`, about 600 made-up receipts
+built from a fixed seed with "today" pinned to 2026-11-18 (gitignored; the tests rebuild it in a temp folder):
+
+```bash
+python -m eval.analyst.fixture    # build eval/analyst/fixture.db and print the counts
+```
+
+`cases.yaml` holds the questions with gold SQL (or `expect: refuse`); `scoring.py` passes an answer when its SQL
+returns the same rows as the gold SQL (extra columns allowed, numbers within ₱0.01).
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and on `main`, with four jobs:
@@ -180,6 +190,8 @@ eval/
   model_outputs/           extracted fields per receipt (committed; no OCR text)
   make_demo_receipts.py    synthetic receipts for the demo site, read by the real app
   merchant_aliases.json    store name ↔ company name equivalents
+  analyst/                 AI analyst eval: fixture.py (synthetic receipts), cases.yaml, scoring.py (execution match),
+                           merchant_names.py (port of MerchantNames.cs), receipts_table.sql (the app's table)
   RESULTS.md               latest scores
 SCOPE.md         what the MVP does and doesn't do
 ROADMAP.md       steps to finish

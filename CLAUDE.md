@@ -41,6 +41,9 @@ Keep ROADMAP.md checkboxes in sync too.
   `schema_version`/`prompt_version` (LF via `.gitattributes`). `prompts/schema.md` must match the views
   (AnalystResourcesTests) and use made-up examples only. Merchant grouping: `MerchantNames.cs` + `merchant-aliases.json`,
   cases shared in `tests/merchant-cases.json`. Every new attack idea goes into `SqlGuardTests.Attack_is_blocked`.
+  Eval in `eval/analyst/`: `fixture.db` is made-up receipts rebuilt from a seed (today pinned to 2026-11-18; gold
+  SQL dates in `cases.yaml` follow it); `receipts_table.sql` must match the app's table (FixtureSchemaTests); the
+  Python merchant port (`merchant_names.py`) must match `MerchantNames.cs` (shared cases).
 - Packaged exe: `publish.cmd` builds web/dist into the API's wwwroot, then a self-contained single-file
   win-x64 publish. Non-Development runs use a `data` folder next to the exe and port 5080 (`Hosting/DesktopMode.cs`).
 - Docker: `Dockerfile` (same app, Linux) + `docker-compose.yml` (app only; `--profile ai` adds Ollama + `ollama-pull`).

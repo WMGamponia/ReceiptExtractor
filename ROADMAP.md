@@ -76,7 +76,7 @@ Steps to take the project from scope to finished.
 ## 11. AI analyst (ask questions in plain language)
 Spec: `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`. Local-first: the cloud is off by default.
 - [x] M1: read-only connection, curated views, schema description, SQL guard + attack tests
-- [ ] M2: synthetic fixture DB, first 15 eval cases, execution-match scorer
+- [x] M2: synthetic fixture DB, first 15 eval cases, execution-match scorer
 - [ ] M3: LLM gateway (local 8B), call log, config
 - [ ] M4: question → SQL → answer loop with retries; eval baseline
 - [ ] M5: local 14B escalation, fallback, SQL cache; compare 8B vs routed

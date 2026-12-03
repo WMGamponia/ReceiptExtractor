@@ -50,7 +50,7 @@ jobs:
         with:
           python-version: "3.12"
       # Only what scoring needs; the OCR libraries in requirements.txt aren't used offline.
-      - run: pip install "ollama>=0.5.1" "pydantic>=2"
+      - run: pip install "ollama>=0.5.1" "pydantic>=2" "pyyaml>=6"
       - name: Scoring tests
         run: python -m unittest discover -s eval -p "test_*.py"
       # Fails if the prompt, model or dataset changed without re-running the eval (stale outputs),

@@ -1,5 +1,6 @@
 ollama>=0.5.1
 pydantic>=2
+pyyaml>=6
 pytesseract
 pillow
 paddlepaddle
