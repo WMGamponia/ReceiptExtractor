@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 
 namespace ReceiptExtractor.Api.Analyst;
@@ -82,9 +81,7 @@ public static class MerchantNames
 
     private static Dictionary<string, string> LoadAliases()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("analyst/merchant-aliases.json")
-            ?? throw new InvalidOperationException("Embedded resource analyst/merchant-aliases.json is missing.");
-        using var json = JsonDocument.Parse(stream);
+        using var json = JsonDocument.Parse(AnalystResources.Read("analyst/merchant-aliases.json"));
 
         var aliases = new Dictionary<string, string>();
         foreach (var group in json.RootElement.EnumerateObject().Where(p => !p.Name.StartsWith('_')))

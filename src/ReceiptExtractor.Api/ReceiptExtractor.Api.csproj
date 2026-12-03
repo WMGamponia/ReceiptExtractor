@@ -26,6 +26,8 @@
     <!-- AI analyst data files (Analyst/), read by name, e.g. analyst/views.sql. -->
     <EmbeddedResource Include="Analyst\*.json;Analyst\*.sql" LogicalName="analyst/%(Filename)%(Extension)" />
     <Content Remove="Analyst\*.json" />
+    <!-- Analyst prompts live at the repo root (the eval reads them too); the Dockerfile copies them to /src/prompts. -->
+    <EmbeddedResource Include="..\..\prompts\*.md" LogicalName="prompts/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--

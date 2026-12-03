@@ -95,7 +95,7 @@ New code goes under `src/ReceiptExtractor.Api/Analyst/`; endpoints in `Endpoints
 
 ## 1. Data layer
 
-**Views are created per connection, not stored in `receipts.db`.** The analyst's connection opens the file
+**Views are created per connection, not stored in `receipts.db`.** (Implementation note, M1: the views are then copied into temp *tables* with the same names and columns. SQLite reports a CTE named like a view as the view a read happens in, so a guard that allowed base-table reads "inside a view" could be fooled; with tables, every base-table read is denied.) The analyst's connection opens the file
 read-only, creates the views and a merchant table in SQLite's `temp` schema (which a read-only file allows), then
 turns on `query_only` and the authorizer. So `receipts.db` itself never changes, there's no `SchemaPatches` entry,
 and the view definitions are versioned in code. Each question gets a fresh connection with `Pooling=False` and is
@@ -136,13 +136,12 @@ local and cloud. `schema_version` = SHA-256 (first 12 hex) of `views.sql` + `sch
 1. **Read-only file:** `Data Source=file:...?mode=ro` (Microsoft.Data.Sqlite `Mode=ReadOnly`).
 2. **`PRAGMA query_only = ON`** after the temp views exist.
 3. **Authorizer** (SQLitePCLRaw `sqlite3_set_authorizer` on the connection's handle): allow `SQLITE_SELECT`,
-   `SQLITE_READ` only on the `temp` views and the base columns they read, `SQLITE_FUNCTION` only for an allowlist
+   `SQLITE_READ` only on the `temp` view tables (and CTEs/subqueries the query defines itself), `SQLITE_FUNCTION` only for an allowlist
    (`sum, count, avg, min, max, total, round, abs, coalesce, ifnull, nullif, lower, upper, trim, length, substr,
    replace, instr, strftime, date, julianday, iif, printf, group_concat`; `CAST` and `LIKE` are operators, so
    they aren't checked as functions). Everything else denied:
    writes, `PRAGMA`, `ATTACH`, `DETACH`, transactions, `load_extension`, raw-table reads from the user's query.
-   Base-table reads are allowed only while the view itself is being expanded (SQLite reports the view name as the
-   trigger/view context in the callback).
+   Base-table reads are always denied (the views are materialized; see section 1).
 4. **Statement checks** (`SqlGuard.cs`): `sqlite3_prepare` must leave an empty tail (exactly one statement,
    comments allowed); the statement must be read-only (`sqlite3_stmt_readonly`); it must start with `SELECT` or
    `WITH` after comments.

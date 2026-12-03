@@ -18,6 +18,8 @@ WORKDIR /src
 COPY src/ReceiptExtractor.Api/ReceiptExtractor.Api.csproj src/ReceiptExtractor.Api/
 RUN dotnet restore src/ReceiptExtractor.Api/ReceiptExtractor.Api.csproj
 COPY src/ReceiptExtractor.Api/ src/ReceiptExtractor.Api/
+# AI analyst prompts, embedded into the API from the repo root (../../prompts).
+COPY prompts/ prompts/
 COPY --from=web /web/dist/ src/ReceiptExtractor.Api/wwwroot/
 RUN dotnet publish src/ReceiptExtractor.Api/ReceiptExtractor.Api.csproj -c Release -o /out --no-restore -p:UseAppHost=false
 

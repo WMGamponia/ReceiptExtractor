@@ -72,3 +72,14 @@ Steps to take the project from scope to finished.
 - [ ] Eval results table
 - [ ] Tradeoffs made
 - [ ] "Why local-first" section — receipts are personal data, so on-device is a real feature, not just a cost hack
+
+## 11. AI analyst (ask questions in plain language)
+Spec: `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`. Local-first: the cloud is off by default.
+- [x] M1: read-only connection, curated views, schema description, SQL guard + attack tests
+- [ ] M2: synthetic fixture DB, first 15 eval cases, execution-match scorer
+- [ ] M3: LLM gateway (local 8B), call log, config
+- [ ] M4: question → SQL → answer loop with retries; eval baseline
+- [ ] M5: local 14B escalation, fallback, SQL cache; compare 8B vs routed
+- [ ] M6: 30–50 cases incl. Taglish and attacks, faithfulness judge, run-to-run diff, CI
+- [ ] M7: API endpoints, Analyst page, usage stats, demo-site answers
+- [ ] M8: README: architecture, results table, trade-offs

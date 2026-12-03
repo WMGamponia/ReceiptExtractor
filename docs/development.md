@@ -149,9 +149,12 @@ src/ReceiptExtractor.Api/
   Seeding/       demo data for an empty database (Docker): labeled receipts + made-up ones
   Export/        CSV export (Excel-friendly: UTF-8 BOM, formula-safe text)
   LiveDemo/      live demo mode: extract-only, no database or storage, limits (scripts/live-demo.ps1)
+  Analyst/       AI analyst (in progress): read-only connection + views (views.sql), SQL guard, merchant grouping
+prompts/         AI analyst prompts (schema.md: what the model is told about the data); embedded in the API
 tests/ReceiptExtractor.Tests/   xUnit tests
 tests/vat-cases.json            VAT check cases shared by the C#, TypeScript and Python tests
 tests/confidence-cases.json     confidence score and gate cases shared by the C#, TypeScript and Python tests
+tests/merchant-cases.json       merchant grouping cases for the AI analyst (C#, and the eval's Python port)
 .github/workflows/ci.yml        CI: tests, eval from cached model outputs, Docker build
 web/
   src/pages/     Dashboard, Receipts, Review, Upload

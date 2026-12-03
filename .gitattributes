@@ -67,3 +67,11 @@
 # or /bin/sh fails on the \r that a Windows checkout would add.
 ###############################################################################
 *.sh    text eol=lf
+
+###############################################################################
+# AI analyst: prompts, views and aliases are hashed (prompt_version, schema_version)
+# by both the app and the eval, so keep them LF on every checkout.
+###############################################################################
+prompts/*.md                                text eol=lf
+src/ReceiptExtractor.Api/Analyst/*.sql      text eol=lf
+src/ReceiptExtractor.Api/Analyst/*.json     text eol=lf

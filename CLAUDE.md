@@ -34,6 +34,13 @@ Keep ROADMAP.md checkboxes in sync too.
   never log fields or images. Uploads stay in memory only because of `WithFormOptions` on `/api/extract` (ASP.NET
   spools anything over 64 KB to %TEMP% otherwise). The web side is `web/src/demo/liveReader.ts` (`VITE_LIVE_URL`); visitor-facing messages
   live in `LiveDemoEndpoints` and `liveReader.ts`/`demoApi.ts`.
+- AI analyst (spec `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`, plans in `docs/superpowers/plans/`): code in
+  `src/ReceiptExtractor.Api/Analyst/`. It never writes to `receipts.db`: `AnalystConnection` opens it read-only per
+  question and builds the views from `Analyst/views.sql` as temp tables (not views: SqlGuard denies every base-table
+  read). `views.sql` and `prompts/*.md` are embedded in the API and read by the eval too; their hashes are
+  `schema_version`/`prompt_version` (LF via `.gitattributes`). `prompts/schema.md` must match the views
+  (AnalystResourcesTests) and use made-up examples only. Merchant grouping: `MerchantNames.cs` + `merchant-aliases.json`,
+  cases shared in `tests/merchant-cases.json`. Every new attack idea goes into `SqlGuardTests.Attack_is_blocked`.
 - Packaged exe: `publish.cmd` builds web/dist into the API's wwwroot, then a self-contained single-file
   win-x64 publish. Non-Development runs use a `data` folder next to the exe and port 5080 (`Hosting/DesktopMode.cs`).
 - Docker: `Dockerfile` (same app, Linux) + `docker-compose.yml` (app only; `--profile ai` adds Ollama + `ollama-pull`).

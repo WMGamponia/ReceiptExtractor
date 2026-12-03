@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Data.Sqlite;
 
 namespace ReceiptExtractor.Api.Analyst;
@@ -60,7 +59,7 @@ public sealed class AnalystConnection : IDisposable
                 transaction.Commit();
             }
 
-            Execute(connection, ReadResource("analyst/views.sql"));
+            Execute(connection, AnalystResources.ViewsSql);
             Materialize(connection);
 
             var unconfirmed = Count(connection,
@@ -78,14 +77,6 @@ public sealed class AnalystConnection : IDisposable
     }
 
     public void Dispose() => Connection.Dispose();
-
-    internal static string ReadResource(string logicalName)
-    {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(logicalName)
-            ?? throw new InvalidOperationException($"Embedded resource {logicalName} is missing.");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    }
 
     /// <summary>
     /// Replaces each view with a temp table holding its rows. The model's SQL then never needs to read a base table,
