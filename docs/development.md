@@ -124,15 +124,46 @@ returns the same rows as the gold SQL (extra columns allowed, numbers within ₱
 To run the cases through the real analyst (Ollama running with the app's model):
 
 ```bash
-python -m eval.analyst.run                # all cases; updates outputs/local.json (commit it)
-python -m eval.analyst.run --case march   # one case; writes runs/ only
-python -m eval.analyst.run --offline      # re-score the committed outputs, no model needed
+python -m eval.analyst.run                  # all cases on the 8B; updates outputs/local.json (commit it)
+python -m eval.analyst.run --model large    # the 14B alone; outputs/large.json
+python -m eval.analyst.run --model routed   # 8B, then the 14B when the 8B fails; outputs/routed.json
+python -m eval.analyst.run --model large --large-model qwen2.5-coder:14b   # try another 14B (runs/ only)
+python -m eval.analyst.run --case march     # one case; writes runs/ only
+python -m eval.analyst.run --offline        # re-score the committed outputs, no model needed
 ```
 
 It starts the API in `--AnalystEval:Enabled=true` mode (no web server: questions in and results out as JSON lines),
-then prints the pass rate per category, average attempts and latency, each failure with its reason, and which
-cases newly fail or pass against the committed `outputs/local.json`. Every run is also kept in
-`eval/analyst/runs/` (gitignored) with the model calls' log, `calls.db`.
+then prints the pass rate per category, average attempts and latency, which tier answered each case, each failure
+with its reason, and which cases newly fail or pass against the committed `outputs/<model>.json`. The caches are off
+in this mode. Every run is also kept in `eval/analyst/runs/` (gitignored) with the model calls' log, `calls.db`.
+
+**Routing.** The analyst tries the tiers in `Analyst:Routing` order: the 8B (`local`), then the 14B (`local-large`,
+`qwen3:14b` with `ReasoningEffort: "none"`, since qwen3 otherwise "thinks" for about 20 s before a one-line answer).
+It moves on after 3 failed attempts or, once, when the query finds nothing. A tier that's down or not installed is
+skipped. A refusal is final. The answer sentence is always written by the 8B. Docker only pulls the 8B, so there the
+14B is simply skipped.
+
+Comparison on the 15 M2 cases (2026-12-04, Radeon 16 GB; only `qwen3:14b` was tried, since `qwen2.5-coder:14b` isn't
+installed):
+
+| Run | Passed | Average latency | Answered by |
+|-----|--------|-----------------|-------------|
+| 8B alone (`local`) | 14/15 | 2.6 s | 8B 15 |
+| 14B alone (`large`) | 14/15 | 42 s | 14B 15 |
+| Routed (`routed`) | 14/15 | 2.7 s | 8B 15 (nothing escalated) |
+
+The one failure in each is `food-oct-vs-sep`: the answer is right, but the SQL labels the rows by month name, which
+the accepted gold forms don't cover (to settle in M6). The 14B's time is almost all model swapping: the 8B (6 GB) and
+the 14B (9 GB) don't fit in 16 GB together, so each 14B question loads the 14B for the SQL (about 30 s) and the 8B
+again for the answer (about 13 s). A warm 14B call took 2.5 s. Escalation is rare (0 of 15 here), so routed costs
+nothing on these cases, but an escalated question takes about 40 s.
+
+**Caches.** A question asked again on the same Manila day reuses its SQL (`sql_cache`), which is checked by SqlGuard
+again and run on the current data; the rows are never cached. If the rows, the review counts and the prompts are
+unchanged too, the answer sentence is reused (`answer_cache`) and no model is called at all. Keys are exact (the
+question lower-cased, spaces and trailing punctuation normalized); template answers and refusals aren't cached.
+Both tables live in `analyst.db` with the call log, hold answer text (the call log doesn't) and are purged after 30
+days. `Analyst:Cache:Enabled=false` turns them off.
 
 The analyst's model calls go through `LlmGateway`, which logs each one to `analyst.db`, next to `receipts.db` in the
 data folder: time, task, model, tokens, cost, latency and success. It never stores the question, the prompt or the
@@ -181,7 +212,8 @@ src/ReceiptExtractor.Api/
   Export/        CSV export (Excel-friendly: UTF-8 BOM, formula-safe text)
   LiveDemo/      live demo mode: extract-only, no database or storage, limits (scripts/live-demo.ps1)
   Analyst/       AI analyst (in progress): read-only connection + views (views.sql), SQL guard, merchant grouping,
-                 model gateway + call log (analyst.db), question → answer loop (AnalystService), eval runner mode
+                 model gateway + call log (analyst.db), question → answer loop with 8B → 14B routing
+                 (AnalystService), SQL and answer caches (AnalystCache), eval runner mode
 prompts/         AI analyst prompts (system.md: rules and actions, schema.md: the data, answer.md: the answer
                  writer); embedded in the API
 tests/ReceiptExtractor.Tests/   xUnit tests
@@ -215,7 +247,8 @@ eval/
   merchant_aliases.json    store name ↔ company name equivalents
   analyst/                 AI analyst eval: fixture.py (synthetic receipts), cases.yaml, scoring.py (execution match),
                            merchant_names.py (port of MerchantNames.cs), receipts_table.sql (the app's table),
-                           run.py (runs the cases through the analyst), outputs/local.json (latest committed run)
+                           run.py (runs the cases through the analyst), outputs/<model>.json (latest committed runs:
+                           local, large, routed)
   RESULTS.md               latest scores
 SCOPE.md         what the MVP does and doesn't do
 ROADMAP.md       steps to finish

@@ -50,9 +50,13 @@ Keep ROADMAP.md checkboxes in sync too.
   `ANALYST_OLLAMA=1` runs the real-model smoke test (`OllamaFact`).
   The loop is `AnalystService` (prompts `prompts/system.md` and `answer.md`; `prompt_version` hashes every
   `prompts/*.md`). Code formats money and checks every number in the answer (`AnswerChecks`); the model never does
-  date math (`QuestionContext`). Eval: `python -m eval.analyst.run` (needs Ollama) drives the API's
-  `--AnalystEval:Enabled=true` mode and writes `eval/analyst/outputs/local.json`, which is committed: re-run it after
-  any prompt change, commit it and report the diff it prints (`--offline` re-scores it without a model).
+  date math (`QuestionContext`). Tiers in `Analyst:Routing` order (`local` 8B, then `local-large` 14B, default
+  `qwen3:14b` in `appsettings.json` and the `AnalystOptions` default, kept equal by a test; Docker doesn't pull it and a
+  missing tier is just skipped). The answer sentence is always the 8B's. `AnalystCache` keeps exact-match SQL and
+  answer caches in `analyst.db` (answer text included, 30-day purge); cached SQL always goes back through SqlGuard.
+  Eval: `python -m eval.analyst.run [--model local|large|routed]` (needs Ollama; caches off) drives the API's
+  `--AnalystEval:Enabled=true` mode and writes `eval/analyst/outputs/<model>.json`, which is committed: re-run them
+  after any prompt change, commit them and report the diff they print (`--offline` re-scores without a model).
 - Packaged exe: `publish.cmd` builds web/dist into the API's wwwroot, then a self-contained single-file
   win-x64 publish. Non-Development runs use a `data` folder next to the exe and port 5080 (`Hosting/DesktopMode.cs`).
 - Docker: `Dockerfile` (same app, Linux) + `docker-compose.yml` (app only; `--profile ai` adds Ollama + `ollama-pull`).
