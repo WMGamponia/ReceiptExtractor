@@ -70,6 +70,7 @@ public sealed class AnalystResourcesTests : IDisposable
         Assert.All(["run_sql", "find_merchant", "cannot_answer"],
             a => Assert.Contains(a, AnalystResources.SystemPrompt));
         Assert.Contains("\"answer\"", AnalystResources.AnswerPrompt);
+        Assert.All(["\"verdict\"", "pass", "fail"], w => Assert.Contains(w, AnalystResources.JudgePrompt));
     }
 
     [Fact]

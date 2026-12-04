@@ -21,6 +21,7 @@ public static class AnalystServices
             var ollamaV1 = ollama.Value.BaseUrl.TrimEnd('/') + "/v1";
             if (string.IsNullOrWhiteSpace(o.Local.BaseUrl)) o.Local.BaseUrl = ollamaV1;
             if (string.IsNullOrWhiteSpace(o.LocalLarge.BaseUrl)) o.LocalLarge.BaseUrl = ollamaV1;
+            if (string.IsNullOrWhiteSpace(o.Judge.BaseUrl)) o.Judge.BaseUrl = ollamaV1;
             if (o.Routing.Count == 0) o.Routing.AddRange(AnalystOptions.DefaultRouting);
             o.LogPath = DesktopMode.InDataRoot(dataRoot, o.LogPath);
         });
@@ -39,6 +40,7 @@ public static class AnalystServices
         services.AddSingleton<LlmGateway>();
         services.AddSingleton<ILlmGateway>(sp => sp.GetRequiredService<LlmGateway>());
         services.AddSingleton<AnalystService>();
+        services.AddSingleton<AnalystJudge>();
         return services;
     }
 }

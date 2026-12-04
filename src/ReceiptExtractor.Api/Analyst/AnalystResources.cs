@@ -18,6 +18,7 @@ public static class AnalystResources
 
     public static string SystemPrompt => SystemText.Value;
     public static string AnswerPrompt => AnswerText.Value;
+    public static string JudgePrompt => JudgeText.Value;
 
     /// <summary>Changes whenever any prompts/*.md changes, or one is added (hashed in ordinal file-name order).</summary>
     public static string PromptVersion => Prompts.Value;
@@ -26,6 +27,7 @@ public static class AnalystResources
     private static readonly Lazy<string> Schema = new(() => Read("prompts/schema.md"));
     private static readonly Lazy<string> SystemText = new(() => Read("prompts/system.md"));
     private static readonly Lazy<string> AnswerText = new(() => Read("prompts/answer.md"));
+    private static readonly Lazy<string> JudgeText = new(() => Read("prompts/judge.md"));
     private static readonly Lazy<string> Prompts = new(() => Hash(Assembly.GetExecutingAssembly()
         .GetManifestResourceNames()
         .Where(n => n.StartsWith("prompts/", StringComparison.Ordinal) && n.EndsWith(".md", StringComparison.Ordinal))

@@ -26,6 +26,17 @@ public static class AnalystEvalRunner
             .AddCommandLine(args)
             .Build();
 
+        Console.OutputEncoding = new UTF8Encoding(false);
+        Console.InputEncoding = new UTF8Encoding(false);
+
+        if (config.GetValue<bool>("AnalystEval:Judge"))
+        {
+            // Judge mode reads no database: each line carries the data the answer was written from.
+            await using var judges = Build(config, DateOnly.FromDateTime(DateTime.Today), ["local"]);
+            await RunJudgeAsync(Console.In, Console.Out, judges.GetRequiredService<AnalystJudge>(), CancellationToken.None);
+            return 0;
+        }
+
         var database = config["AnalystEval:Database"];
         if (string.IsNullOrWhiteSpace(database) || !File.Exists(database))
             return Usage($"AnalystEval:Database must be an existing receipts database (got '{database}').");
@@ -37,8 +48,6 @@ public static class AnalystEvalRunner
 
         await using var provider = Build(config, today, routing);
 
-        Console.OutputEncoding = new UTF8Encoding(false);
-        Console.InputEncoding = new UTF8Encoding(false);
         await RunAsync(Console.In, Console.Out, provider.GetRequiredService<AnalystService>(), database,
             CancellationToken.None);
         return 0;
@@ -102,6 +111,68 @@ public static class AnalystEvalRunner
         }
     }
 
+    /// <summary>
+    /// <c>--AnalystEval:Judge=true</c>: reads one <c>{"id","question","data","answer"}</c> line per judged case and
+    /// writes one <c>{"id","verdict","reason","model","latency_ms"}</c> line each (blank lines skipped).
+    /// </summary>
+    public static async Task RunJudgeAsync(TextReader input, TextWriter output, AnalystJudge judge, CancellationToken ct)
+    {
+        while (await input.ReadLineAsync(ct) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+
+            string? id = null, question = null, data = null, answer = null;
+            try
+            {
+                using var json = JsonDocument.Parse(line);
+                id = json.RootElement.GetProperty("id").GetString();
+                question = json.RootElement.GetProperty("question").GetString();
+                data = json.RootElement.GetProperty("data").GetString();
+                answer = json.RootElement.GetProperty("answer").GetString();
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+            {
+            }
+
+            string text;
+            if (id is null || question is null || data is null || answer is null)
+                text = """{"id":null,"error":"bad input line"}""";
+            else
+            {
+                var started = Environment.TickCount64;
+                var verdict = await judge.JudgeAsync(question, data, answer, ct);
+                text = Verdict(id, verdict, (int)(Environment.TickCount64 - started));
+            }
+            await output.WriteLineAsync(text);
+            await output.FlushAsync(ct);
+        }
+    }
+
+    private static string Verdict(string id, JudgeVerdict verdict, int latencyMs)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream, Relaxed))
+        {
+            json.WriteStartObject();
+            json.WriteString("id", id);
+            json.WriteString("verdict", verdict.Verdict);
+            json.WriteString("reason", verdict.Reason);
+            json.WriteString("model", verdict.Model);
+            json.WriteNumber("latency_ms", latencyMs);
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>The answer without the lines about uncounted receipts, which the judge can't check against rows.</summary>
+    public static string AnswerBody(AnalystAnswer answer)
+    {
+        var review = AnswerChecks.ReviewLines(answer.UnconfirmedCount, answer.UndatedCount);
+        return review.Length > 0 && answer.Answer.EndsWith("\n\n" + review, StringComparison.Ordinal)
+            ? answer.Answer[..^(review.Length + 2)]
+            : answer.Answer;
+    }
+
     private static string Result(string id, string question, AnalystAnswer answer)
     {
         using var stream = new MemoryStream();
@@ -137,6 +208,12 @@ public static class AnalystEvalRunner
             json.WriteNumber("cost_usd", answer.CostUsd);
             json.WriteString("prompt_version", AnalystResources.PromptVersion);
             json.WriteString("schema_version", AnalystResources.SchemaVersion);
+            var body = AnswerBody(answer);
+            json.WriteString("answer_body", body);
+            json.WriteBoolean("judgeable", !answer.Refused && !answer.Failed && answer.Sql is not null
+                && !body.StartsWith(AnswerChecks.NothingFound, StringComparison.Ordinal));
+            json.WriteString("data", answer.Sql is null ? null
+                : AnswerChecks.RowsJson(answer.Columns, answer.Rows, answer.Truncated));
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

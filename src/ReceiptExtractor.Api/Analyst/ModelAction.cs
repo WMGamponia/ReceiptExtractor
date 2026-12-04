@@ -37,6 +37,17 @@ public static class ModelActions
         }
         """).RootElement.Clone();
 
+    public static readonly JsonElement JudgeSchema = JsonDocument.Parse("""
+        {
+          "type": "object",
+          "properties": {
+            "verdict": { "type": "string", "enum": ["pass", "fail"] },
+            "reason": { "type": "string", "maxLength": 300 }
+          },
+          "required": ["verdict", "reason"]
+        }
+        """).RootElement.Clone();
+
     public static readonly JsonElement AnswerSchema = JsonDocument.Parse("""
         {
           "type": "object",
@@ -80,6 +91,23 @@ public static class ModelActions
         if (string.IsNullOrEmpty(answer)) answer = null;
         return answer is not null;
     }
+
+    /// <summary>
+    /// Reads the judge's {"verdict": "pass"|"fail", "reason": "..."}; false for any other verdict, or a reason that's
+    /// missing, blank or longer than 300 characters.
+    /// </summary>
+    public static bool TryParseJudge(string content, out string? verdict, out string? reason)
+    {
+        verdict = reason = null;
+        if (!TryReadObject(content, out var json)) return false;
+        var v = Text(json, "verdict")?.Trim().ToLowerInvariant();
+        var r = Text(json, "reason")?.Trim();
+        if (v is not ("pass" or "fail") || string.IsNullOrEmpty(r) || r.Length > JudgeReasonMax) return false;
+        (verdict, reason) = (v, r);
+        return true;
+    }
+
+    private const int JudgeReasonMax = 300;
 
     private static string? Check(JsonElement json, string field, int max, string action, out string? value)
     {

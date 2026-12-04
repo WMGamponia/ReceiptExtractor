@@ -15,7 +15,7 @@ public sealed record AnalystAttempt(string Tier, string Sql, string Verdict, str
 public sealed record AnalystAnswer(string Answer, string? Sql, IReadOnlyList<string> Columns,
     IReadOnlyList<object?[]> Rows, string? Interpretation, int Attempts, bool Refused, bool Failed, string? Model,
     int LatencyMs, int TokensIn, int TokensOut, decimal CostUsd, int UnconfirmedCount, int UndatedCount,
-    IReadOnlyList<AnalystAttempt> Trace, IReadOnlyList<string> Routing, bool SqlCached, bool AnswerCached);
+    IReadOnlyList<AnalystAttempt> Trace, IReadOnlyList<string> Routing, bool SqlCached, bool AnswerCached, bool Truncated = false);
 
 /// <summary>
 /// Question → guarded SQL → rows → checked answer (spec section 3). The model picks one action per step; code runs
@@ -307,7 +307,7 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         new(text, executed?.Query, result?.Columns ?? [], result?.Rows ?? [], executed?.Interpretation, run.Attempts,
             refused, failed, run.Model, (int)time.GetElapsedTime(run.Started).TotalMilliseconds, run.TokensIn,
             run.TokensOut, run.CostUsd, run.Unconfirmed, run.Undated, run.Trace, run.Routing, run.SqlCached,
-            run.AnswerCached);
+            run.AnswerCached, result?.Truncated ?? false);
 
     private sealed class Run(long started)
     {

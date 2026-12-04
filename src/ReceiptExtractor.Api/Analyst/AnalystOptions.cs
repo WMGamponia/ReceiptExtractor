@@ -18,6 +18,15 @@ public sealed class AnalystOptions
         Model = "qwen3:14b", ReasoningEffort = "none", TimeoutSeconds = 180,
     };
 
+    /// <summary>
+    /// The eval's faithfulness judge (never used by the app, never in routing): a different model from the answer
+    /// writer. Its BaseUrl follows Ollama.
+    /// </summary>
+    public LlmTierOptions Judge { get; set; } = new()
+    {
+        Model = "qwen3:14b", ReasoningEffort = "none", TimeoutSeconds = 180,
+    };
+
     /// <summary>Tiers in the order they are tried. Empty means the default, local then local-large.</summary>
     public List<string> Routing { get; set; } = [];
 
@@ -33,6 +42,7 @@ public sealed class AnalystOptions
     {
         "local" => Local,
         "local-large" => LocalLarge,
+        "judge" => Judge,
         _ => throw new ArgumentException($"Unknown model tier '{name}'.", nameof(name)),
     };
 

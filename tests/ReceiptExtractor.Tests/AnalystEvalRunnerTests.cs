@@ -68,8 +68,15 @@ public sealed class AnalystEvalRunnerTests : IDisposable
         Assert.Equal(AnalystResources.PromptVersion, first.GetProperty("prompt_version").GetString());
         Assert.Equal(AnalystResources.SchemaVersion, first.GetProperty("schema_version").GetString());
 
+        Assert.Equal("You spent ₱180.00.", first.GetProperty("answer_body").GetString());
+        Assert.True(first.GetProperty("judgeable").GetBoolean());
+        var data = JsonDocument.Parse(first.GetProperty("data").GetString()!).RootElement;
+        Assert.Equal(1, data.GetProperty("row_count").GetInt32());
+
         Assert.True(lines[1].GetProperty("refused").GetBoolean());
         Assert.Equal(JsonValueKind.Null, lines[1].GetProperty("sql").ValueKind);
+        Assert.False(lines[1].GetProperty("judgeable").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, lines[1].GetProperty("data").ValueKind);
     }
 
     [Fact]
@@ -144,5 +151,40 @@ public sealed class AnalystEvalRunnerTests : IDisposable
         using var provider = AnalystEvalRunner.Build(config, new DateOnly(2026, 11, 18), ["local-large"]);
 
         Assert.Equal(["local-large"], provider.GetRequiredService<IOptions<AnalystOptions>>().Value.Routing);
+    }
+
+    [Fact]
+    public async Task Nothing_found_is_not_judgeable()
+    {
+        const string none = "SELECT round(sum(total_php),2) AS total FROM v_receipts WHERE merchant = 'X'";
+        var gateway = new ScriptedGateway(Sql(none), Sql(none)); // nothing found moves on to the 14B once
+
+        var line = Assert.Single(await Run("""{"id":"x","question":"How much at X?"}""", gateway));
+
+        Assert.False(line.GetProperty("judgeable").GetBoolean());
+        Assert.StartsWith(AnswerChecks.NothingFound, line.GetProperty("answer_body").GetString());
+    }
+
+    [Fact]
+    public async Task Judge_mode_writes_one_verdict_per_line()
+    {
+        var gateway = new ScriptedGateway("""{"verdict":"pass","reason":"Matches."}""", "junk");
+        var output = new StringWriter();
+
+        await AnalystEvalRunner.RunJudgeAsync(new StringReader("""
+            {"id":"a","question":"How much?","data":"{\"rows\":[]}","answer":"₱1.00"}
+            not json
+            {"id":"b","question":"How much?","data":"{}","answer":"₱2.00"}
+            """), output, new AnalystJudge(gateway), CancellationToken.None);
+
+        var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => JsonDocument.Parse(l).RootElement.Clone()).ToList();
+        Assert.Equal(3, lines.Count);
+        Assert.Equal(("a", "pass", "Matches.", "qwen3:14b"), (lines[0].GetProperty("id").GetString(),
+            lines[0].GetProperty("verdict").GetString(), lines[0].GetProperty("reason").GetString(),
+            lines[0].GetProperty("model").GetString()));
+        Assert.Equal("bad input line", lines[1].GetProperty("error").GetString());
+        Assert.Equal(("b", "error"), (lines[2].GetProperty("id").GetString(), lines[2].GetProperty("verdict").GetString()));
+        Assert.True(lines[0].GetProperty("latency_ms").GetInt32() >= 0);
     }
 }

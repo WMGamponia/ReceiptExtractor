@@ -29,7 +29,7 @@ public sealed class ScriptedGateway : ILlmGateway
         };
     }
 
-    public static string Model(string tier) => tier == "local-large" ? "qwen3:14b" : "qwen3-vl:8b-instruct";
+    public static string Model(string tier) => tier is "local-large" or "judge" ? "qwen3:14b" : "qwen3-vl:8b-instruct";
 
     public static string Sql(string query, string interpretation = "Total spent at Jollibee last month.") =>
         System.Text.Json.JsonSerializer.Serialize(new { action = "run_sql", query, interpretation });
