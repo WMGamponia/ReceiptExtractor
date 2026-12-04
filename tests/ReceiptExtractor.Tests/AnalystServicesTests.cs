@@ -77,6 +77,7 @@ public sealed class AnalystServicesTests
         using var provider = Build(new());
 
         Assert.NotNull(provider.GetRequiredService<AnalystService>());
+        Assert.Same(provider.GetRequiredService<AnalystCache>(), provider.GetRequiredService<AnalystCache>());
         Assert.Same(provider.GetRequiredService<LlmGateway>(), provider.GetRequiredService<ILlmGateway>());
     }
 

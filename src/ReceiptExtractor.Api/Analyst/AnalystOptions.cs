@@ -54,7 +54,7 @@ public sealed class AnalystOptions
         return null;
     }
 
-    /// <summary>The call log (and later the caches); a relative path is resolved in the data folder.</summary>
+    /// <summary>The call log and the caches (analyst.db); a relative path is resolved in the data folder.</summary>
     public string LogPath { get; set; } = "analyst.db";
 
     /// <summary>US dollars per million tokens, by model name. A model not listed costs 0 (local models).</summary>
@@ -88,6 +88,7 @@ public sealed class ModelPrice
     public decimal OutputPerMillion { get; set; }
 }
 
+/// <summary>"Analyst:Cache": the SQL and answer caches (on by default; the eval turns them off).</summary>
 public sealed class CacheOptions
 {
     public bool Enabled { get; set; } = true;

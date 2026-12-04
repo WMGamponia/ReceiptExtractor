@@ -8,7 +8,7 @@ namespace ReceiptExtractor.Api.Analyst;
 public static class AnalystServices
 {
     /// <summary>
-    /// The analyst's model gateway and call log, for the app only (never the live demo: analyst.db is a file).
+    /// The analyst's model gateway, call log and caches, for the app only (never the live demo: analyst.db is a file).
     /// The local tier follows the "Ollama" settings unless "Analyst:Local" sets its own.
     /// </summary>
     public static IServiceCollection AddAnalyst(this IServiceCollection services, IConfiguration configuration,
@@ -33,6 +33,9 @@ public static class AnalystServices
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(sp => new LlmCallLog(sp.GetRequiredService<IOptions<AnalystOptions>>().Value.LogPath,
             sp.GetRequiredService<ILogger<LlmCallLog>>()));
+        services.AddSingleton(sp => new AnalystCache(sp.GetRequiredService<IOptions<AnalystOptions>>().Value.LogPath,
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IOptions<AnalystOptions>>(),
+            sp.GetRequiredService<ILogger<AnalystCache>>()));
         services.AddSingleton<LlmGateway>();
         services.AddSingleton<ILlmGateway>(sp => sp.GetRequiredService<LlmGateway>());
         services.AddSingleton<AnalystService>();
