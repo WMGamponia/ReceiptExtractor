@@ -36,8 +36,8 @@ public sealed class AnalystServiceTests : IDisposable
     // Noon in Manila on the pinned day.
     private static readonly TimeProvider Pinned = new FixedTime(new DateTimeOffset(2026, 11, 18, 4, 0, 0, TimeSpan.Zero));
 
-    private Task<AnalystAnswer> Ask(ScriptedGateway gateway, string question = Question) =>
-        new AnalystService(gateway, Pinned, Options.Create(new AnalystOptions())).AskAsync(question, _db.Path,
+    private Task<AnalystAnswer> Ask(ScriptedGateway gateway, string question = Question, AnalystOptions? options = null) =>
+        new AnalystService(gateway, Pinned, Options.Create(options ?? new AnalystOptions())).AskAsync(question, _db.Path,
             CancellationToken.None);
 
     private static string LastMessage(LlmRequest request) => request.Messages[^1].Content;
@@ -204,6 +204,53 @@ public sealed class AnalystServiceTests : IDisposable
         Assert.Contains("Total spent in March 2026.", answer.Answer);
         Assert.EndsWith(ReviewLines, answer.Answer);
         Assert.Single(gateway.Requests);
+    }
+
+    [Fact]
+    public async Task Empty_sum_and_count_is_odd_too()
+    {
+        var gateway = new ScriptedGateway(Sql("SELECT round(sum(total_php), 2) AS total_php, count(*) AS receipt_count " +
+            "FROM v_receipts WHERE receipt_date BETWEEN '2026-03-01' AND '2026-03-31'", "Total spent in March 2026."));
+
+        var answer = await Ask(gateway, "How much in March?");
+
+        Assert.StartsWith(AnswerChecks.NothingFound, answer.Answer);
+        Assert.Single(gateway.Requests);
+    }
+
+    [Fact]
+    public async Task Cut_off_rows_are_not_counted_as_the_total()
+    {
+        var gateway = new ScriptedGateway(Sql("SELECT merchant, total_php FROM v_receipts", "Every receipt."),
+            Answer("You have 2 receipts."), Answer("You have 2 receipts."));
+
+        var answer = await Ask(gateway, "List my receipts", new AnalystOptions { MaxRows = 2 });
+
+        var data = LastMessage(gateway.Requests.First(r => r.Task == LlmTask.Answer));
+        Assert.Contains("\"row_count\":\"more than 2\"", data);
+        Assert.StartsWith("Here's what I found:", answer.Answer);
+        Assert.Contains("(and more)", answer.Answer);
+    }
+
+    [Fact]
+    public async Task Refusal_with_a_made_up_number_is_replaced()
+    {
+        var gateway = new ScriptedGateway(Cannot("You spent ₱5,000.00 at Starbucks but I can't break it down."));
+
+        var answer = await Ask(gateway, "Which drinks did I buy?");
+
+        Assert.True(answer.Refused);
+        Assert.Equal(AnalystService.GenericRefusal, answer.Answer);
+    }
+
+    [Fact]
+    public async Task Refusal_may_repeat_the_questions_numbers()
+    {
+        var gateway = new ScriptedGateway(Cannot("I can't list the top 3 items: I only have receipt totals."));
+
+        var answer = await Ask(gateway, "What are my top 3 items?");
+
+        Assert.Equal("I can't list the top 3 items: I only have receipt totals.", answer.Answer);
     }
 
     [Fact]

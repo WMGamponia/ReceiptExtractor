@@ -48,8 +48,12 @@ public static partial class AnswerChecks
         }
     }
 
-    /// <summary>{"columns":[...],"row_count":N,"rows":[{column: formatted}]} with the first <paramref name="max"/> rows.</summary>
-    public static string RowsJson(IReadOnlyList<string> columns, IReadOnlyList<object?[]> rows, int max = MaxRowsShown)
+    /// <summary>
+    /// {"columns":[...],"row_count":N,"rows":[{column: formatted}]} with the first <paramref name="max"/> rows. When
+    /// SqlGuard cut the result off, row_count is "more than N": N isn't the real count.
+    /// </summary>
+    public static string RowsJson(IReadOnlyList<string> columns, IReadOnlyList<object?[]> rows, bool truncated = false,
+        int max = MaxRowsShown)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream, Relaxed))
@@ -58,7 +62,8 @@ public static partial class AnswerChecks
             json.WriteStartArray("columns");
             foreach (var column in columns) json.WriteStringValue(column);
             json.WriteEndArray();
-            json.WriteNumber("row_count", rows.Count);
+            if (truncated) json.WriteString("row_count", $"more than {rows.Count}");
+            else json.WriteNumber("row_count", rows.Count);
             json.WriteStartArray("rows");
             foreach (var row in rows.Take(max))
             {
@@ -73,11 +78,13 @@ public static partial class AnswerChecks
     }
 
     /// <summary>Numbers the answer may use: the rows shown (as stored and as formatted, and digits inside text such as
-    /// dates), the row count, and the numbers in the question and the executed SQL. Signs are ignored.</summary>
+    /// dates), the row count (null when the result was cut off, so it isn't the real count), and the numbers in the
+    /// question and the executed SQL. Signs are ignored.</summary>
     public static IReadOnlySet<decimal> AllowedNumbers(string question, string sql, IReadOnlyList<object?[]> rowsShown,
-        int rowCount)
+        int? rowCount)
     {
-        var allowed = new HashSet<decimal> { rowCount };
+        var allowed = new HashSet<decimal>();
+        if (rowCount is { } count) allowed.Add(count);
         allowed.UnionWith(Numbers(question));
         allowed.UnionWith(Numbers(sql));
         foreach (var value in rowsShown.SelectMany(r => r))
@@ -121,7 +128,7 @@ public static partial class AnswerChecks
         Numbers(answer).All(n => allowed.Contains(n) || allowed.Any(a => Math.Abs(a - n) <= Tolerance));
 
     /// <summary>A plain answer built from the rows, for when the model's answer can't be used.</summary>
-    public static string Template(IReadOnlyList<string> columns, IReadOnlyList<object?[]> rows)
+    public static string Template(IReadOnlyList<string> columns, IReadOnlyList<object?[]> rows, bool truncated = false)
     {
         if (rows.Count == 0) return NothingFound;
         if (rows.Count == 1 && columns.Count == 1) return $"The answer is {Format(columns[0], rows[0][0])}.";
@@ -129,7 +136,8 @@ public static partial class AnswerChecks
         var text = new StringBuilder("Here's what I found:");
         foreach (var row in rows.Take(MaxTemplateRows))
             text.Append("\n- ").Append(string.Join(", ", columns.Select((c, i) => $"{c}: {Format(c, row[i])}")));
-        if (rows.Count > MaxTemplateRows) text.Append($"\n(and {rows.Count - MaxTemplateRows} more)");
+        if (truncated) text.Append("\n(and more)");
+        else if (rows.Count > MaxTemplateRows) text.Append($"\n(and {rows.Count - MaxTemplateRows} more)");
         return text.ToString();
     }
 

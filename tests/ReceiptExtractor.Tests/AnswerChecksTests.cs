@@ -110,6 +110,19 @@ public sealed class AnswerChecksTests
     }
 
     [Fact]
+    public void Cut_off_rows_say_more_than()
+    {
+        var rows = Enumerable.Range(1, 3).Select(i => new object?[] { "M" + i }).ToList();
+
+        var json = JsonDocument.Parse(AnswerChecks.RowsJson(["merchant"], rows, truncated: true)).RootElement;
+        Assert.Equal("more than 3", json.GetProperty("row_count").GetString());
+
+        Assert.EndsWith("\n(and more)", AnswerChecks.Template(["merchant"], rows, truncated: true));
+        Assert.False(AnswerChecks.NumbersCheck("You have 3 merchants.",
+            AnswerChecks.AllowedNumbers("q", "SELECT merchant FROM v_receipts", [], rowCount: null)));
+    }
+
+    [Fact]
     public void ReviewLines_wording()
     {
         Assert.Equal("2 receipts are still waiting for review and aren't counted.\n" +
