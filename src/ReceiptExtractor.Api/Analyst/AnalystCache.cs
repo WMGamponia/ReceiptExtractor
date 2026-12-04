@@ -45,11 +45,14 @@ public sealed partial class AnalystCache(string path, TimeProvider time, IOption
         ["sql", Normalize(question), today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             AnalystResources.SchemaVersion, AnalystResources.PromptVersion]);
 
-    /// <summary>The question, the SQL that ran, every result row and the review counts, with these prompts.</summary>
+    /// <summary>
+    /// The question, the SQL that ran, every result row, whether SqlGuard cut it off and the review counts, with these
+    /// prompts.
+    /// </summary>
     public static string AnswerKey(string question, string sql, IReadOnlyList<string> columns,
-        IReadOnlyList<object?[]> rows, int unconfirmed, int undated) => Key(
+        IReadOnlyList<object?[]> rows, int unconfirmed, int undated, bool truncated = false) => Key(
         ["answer", Normalize(question), sql, columns.ToArray(), rows.Select(r => r.Select(Tagged).ToArray()).ToArray(),
-            unconfirmed, undated, AnalystResources.PromptVersion]);
+            unconfirmed, undated, truncated, AnalystResources.PromptVersion]);
 
     public CachedSql? TryGetSql(string key) => Use(conn =>
     {

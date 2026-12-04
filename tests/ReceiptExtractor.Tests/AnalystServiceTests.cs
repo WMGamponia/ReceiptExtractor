@@ -560,4 +560,17 @@ public sealed class AnalystServiceTests : IDisposable
 
         Assert.Equal(2, gateway.Requests.Count);
     }
+
+    [Fact]
+    public async Task Nothing_found_sql_is_not_cached()
+    {
+        await Ask(new ScriptedGateway(Sql(Nobody)));
+        var gateway = new ScriptedGateway(Sql(JollibeeOct), Answer("₱400.50"));
+
+        var answer = await Ask(gateway);
+
+        Assert.False(answer.SqlCached);
+        Assert.Equal(LlmTask.Sql, gateway.Requests[0].Task);
+        Assert.Equal(JollibeeOct, answer.Sql);
+    }
 }

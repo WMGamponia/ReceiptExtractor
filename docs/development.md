@@ -141,7 +141,10 @@ in this mode. Every run is also kept in `eval/analyst/runs/` (gitignored) with t
 `qwen3:14b` with `ReasoningEffort: "none"`, since qwen3 otherwise "thinks" for about 20 s before a one-line answer).
 It moves on after 3 failed attempts or, once, when the query finds nothing. A tier that's down or not installed is
 skipped. A refusal is final. The answer sentence is always written by the 8B. Docker only pulls the 8B, so there the
-14B is simply skipped.
+14B is simply skipped. To use only the 8B, set `"Routing": ["local"]` in the `Analyst` section of the exe's
+`settings.json` (or `Analyst__Routing__0=local` in Docker). The default list lives in code, not in `appsettings.json`,
+because config lists merge by index: a shorter list could never replace a longer one there. A "nothing found" query is
+not cached, so asking again gets a fresh try.
 
 Comparison on the 15 M2 cases (2026-12-04, Radeon 16 GB; only `qwen3:14b` was tried, since `qwen2.5-coder:14b` isn't
 installed):

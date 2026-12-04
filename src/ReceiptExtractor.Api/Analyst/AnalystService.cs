@@ -104,7 +104,8 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
                 ? Finish(run, $"{CouldNot} {lastFailure}".TrimEnd(), failed: true)
                 : Finish(run, firstUnavailable ?? CouldNot, failed: true);
 
-        if (!run.SqlCached)
+        // "Nothing found" isn't cached: a cached query skips routing, so a retry would never be escalated again.
+        if (!run.SqlCached && !IsOdd(chosen.Result))
             cache.PutSql(sqlKey, new CachedSql(chosen.Sql.Query, chosen.Sql.Interpretation, chosen.Tier, chosen.Model));
 
         var (sql, result) = (chosen.Sql, chosen.Result);
@@ -114,7 +115,7 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         else
         {
             var answerKey = AnalystCache.AnswerKey(question, sql.Query, result.Columns, result.Rows, run.Unconfirmed,
-                run.Undated);
+                run.Undated, result.Truncated);
             if (cache.TryGetAnswer(answerKey) is { } cached)
             {
                 text = cached;

@@ -92,6 +92,7 @@ public sealed class AnalystCacheTests : IDisposable
         Assert.NotEqual(key, Key([[12.5]], undated: 1));
         Assert.NotEqual(key, Key([[12.5]], sql: "SELECT 2"));
         Assert.NotEqual(Key([[null]]), Key([["null"]]));
+        Assert.NotEqual(key, AnalystCache.AnswerKey("q", "SELECT 1", ["total"], [[12.5]], 0, 0, truncated: true));
         Assert.NotEqual(Key([["a", "b"]]), Key([["a\nb"]])); // no separator collisions
     }
 

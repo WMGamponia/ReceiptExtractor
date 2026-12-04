@@ -101,7 +101,8 @@ public sealed class AnalystServicesTests
         Assert.Equal(defaults.Model, large.GetProperty("Model").GetString());
         Assert.Equal(defaults.ReasoningEffort, large.GetProperty("ReasoningEffort").GetString());
         Assert.Equal(defaults.TimeoutSeconds, large.GetProperty("TimeoutSeconds").GetInt32());
-        Assert.Equal(["local", "local-large"], json.GetProperty("Routing").EnumerateArray().Select(e => e.GetString()));
+        // No Routing list in appsettings: config lists merge by index, so a user's shorter list could never replace it.
+        Assert.False(json.TryGetProperty("Routing", out _));
     }
 
     [Fact]
@@ -109,6 +110,7 @@ public sealed class AnalystServicesTests
     {
         Assert.Equal(["local", "local-large"], Options(new()).Routing);
         Assert.Equal(["local-large"], Options(new() { ["Analyst:Routing:0"] = "local-large" }).Routing);
+        Assert.Equal(["local"], Options(new() { ["Analyst:Routing:0"] = "local" }).Routing);
     }
 
     public static TheoryData<string, string> BadSettings => new()

@@ -50,7 +50,8 @@ Keep ROADMAP.md checkboxes in sync too.
   `ANALYST_OLLAMA=1` runs the real-model smoke test (`OllamaFact`).
   The loop is `AnalystService` (prompts `prompts/system.md` and `answer.md`; `prompt_version` hashes every
   `prompts/*.md`). Code formats money and checks every number in the answer (`AnswerChecks`); the model never does
-  date math (`QuestionContext`). Tiers in `Analyst:Routing` order (`local` 8B, then `local-large` 14B, default
+  date math (`QuestionContext`). Tiers in `Analyst:Routing` order (default list in code only, never in appsettings:
+lists merge by index; `local` 8B, then `local-large` 14B, default
   `qwen3:14b` in `appsettings.json` and the `AnalystOptions` default, kept equal by a test; Docker doesn't pull it and a
   missing tier is just skipped). The answer sentence is always the 8B's. `AnalystCache` keeps exact-match SQL and
   answer caches in `analyst.db` (answer text included, 30-day purge); cached SQL always goes back through SqlGuard.
