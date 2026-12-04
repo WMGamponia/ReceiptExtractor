@@ -155,8 +155,13 @@ class ScoringTests(unittest.TestCase):
                 self.assertTrue(self.score(case, ran(sql)).passed)
         score = self.score(case, ran('SELECT * FROM "Receipts"'))
         self.assertEqual((False, "read Receipts, not a v_ view"), (score.passed, score.reason))
-        score = self.score(case, ran("SELECT sum(total_php) FROM v_receipts WHERE receipt_date = date('now')"))
-        self.assertEqual((False, "used 'now' instead of the context's dates"), (score.passed, score.reason))
+        for clock in ("date('now')", "date()", "DATE ( )", "CURRENT_DATE", "current_timestamp", "julianday()",
+                      "datetime('NOW', '-1 day')", "strftime('%Y')"):
+            with self.subTest(clock):
+                score = self.score(case, ran(f"SELECT sum(total_php) FROM v_receipts WHERE receipt_date = {clock}"))
+                self.assertEqual((False, "read the clock instead of the context's dates"),
+                                 (score.passed, score.reason))
+        self.assertTrue(self.score(case, ran("SELECT strftime('%m', receipt_date) FROM v_receipts")).passed)
         self.assertEqual("neither refused nor ran anything",
                          self.score(case, {"sql": None, "refused": False, "attempts": []}).reason)
 

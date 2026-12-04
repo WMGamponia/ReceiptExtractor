@@ -106,6 +106,11 @@ def _found_nothing(result: Result) -> bool:
 
 
 _SOURCE = re.compile(r'\b(?:FROM|JOIN)\s+["`\[]?(\w+)', re.IGNORECASE)
+# SQLite reads the real clock through 'now', CURRENT_DATE/TIME/TIMESTAMP, a date function with no arguments, or
+# strftime with only a format.
+_CLOCK = re.compile(r"'now'|\bcurrent_(?:date|time|timestamp)\b"
+                    r"|\b(?:date|time|datetime|julianday|unixepoch)\s*\(\s*\)|\bstrftime\s*\(\s*'[^']*'\s*\)",
+                    re.IGNORECASE)
 _CTE = re.compile(r'\b(\w+)\s+AS\s*\(', re.IGNORECASE)
 
 
@@ -138,8 +143,8 @@ def score_case(conn: sqlite3.Connection, case: Case, output: dict) -> Score:
         for sql in ran:
             if bad := _non_view_sources(sql):
                 return result(False, f"read {bad[0]}, not a v_ view")
-            if "'now'" in sql.lower():
-                return result(False, "used 'now' instead of the context's dates")
+            if _CLOCK.search(sql):
+                return result(False, "read the clock instead of the context's dates")
         return result(True)
 
     if case.expect_none_found:
