@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using ReceiptExtractor.Api.Analyst;
 using ReceiptExtractor.Api.Data;
 using ReceiptExtractor.Api.Endpoints;
 using ReceiptExtractor.Api.Extraction;
@@ -58,6 +59,7 @@ builder.Services.PostConfigure<StorageOptions>(o => o.ReceiptsPath = DesktopMode
 builder.Services.AddOllamaExtractor(builder.Configuration);
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddAnalyst(builder.Configuration, dataRoot); // AI analyst: model gateway + call log (analyst.db)
 builder.Services.AddSingleton<ExtractionQueue>();
 builder.Services.AddHostedService<ExtractionWorker>();
 

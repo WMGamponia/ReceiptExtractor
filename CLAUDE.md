@@ -44,6 +44,10 @@ Keep ROADMAP.md checkboxes in sync too.
   Eval in `eval/analyst/`: `fixture.db` is made-up receipts rebuilt from a seed (today pinned to 2026-11-18; gold
   SQL dates in `cases.yaml` follow it); `receipts_table.sql` must match the app's table (FixtureSchemaTests); the
   Python merchant port (`merchant_names.py`) must match `MerchantNames.cs` (shared cases).
+  Every model call goes through `LlmGateway` (OpenAI-compatible `/v1/chat/completions`; the local 8B follows
+  `Ollama:Model`/`Ollama:BaseUrl` unless `Analyst:Local` is set). Calls are logged to `analyst.db` in the data folder
+  (`LlmCallLog`), never with prompt or answer text. `AddAnalyst` is for the app only, never the live demo.
+  `ANALYST_OLLAMA=1` runs the real-model smoke test (`OllamaFact`).
 - Packaged exe: `publish.cmd` builds web/dist into the API's wwwroot, then a self-contained single-file
   win-x64 publish. Non-Development runs use a `data` folder next to the exe and port 5080 (`Hosting/DesktopMode.cs`).
 - Docker: `Dockerfile` (same app, Linux) + `docker-compose.yml` (app only; `--profile ai` adds Ollama + `ollama-pull`).

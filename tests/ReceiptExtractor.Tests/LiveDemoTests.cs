@@ -311,6 +311,7 @@ public sealed class LiveDemoTests : IAsyncLifetime
         var status = await _http.GetAsync("/api/live");
 
         Assert.Null(_app!.Services.GetService<AppDbContext>());
+        Assert.Null(_app.Services.GetService<ReceiptExtractor.Api.Analyst.LlmGateway>()); // analyst.db would be a file
         Assert.Empty(Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories));
         Assert.True(status.Headers.CacheControl!.NoStore);
     }

@@ -121,6 +121,14 @@ python -m eval.analyst.fixture    # build eval/analyst/fixture.db and print the 
 `cases.yaml` holds the questions with gold SQL (or `expect: refuse`); `scoring.py` passes an answer when its SQL
 returns the same rows as the gold SQL (extra columns allowed, numbers within ₱0.01).
 
+The analyst's model calls go through `LlmGateway`, which logs each one to `analyst.db`, next to `receipts.db` in the
+data folder: time, task, model, tokens, cost, latency and success. It never stores the question, the prompt or the
+answer. One test calls your real local model; it's skipped unless you ask for it (Ollama running, 8B pulled):
+
+```powershell
+$env:ANALYST_OLLAMA=1; dotnet test --filter Local_8b_answers_with_json; Remove-Item Env:ANALYST_OLLAMA
+```
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and on `main`, with four jobs:
@@ -159,7 +167,8 @@ src/ReceiptExtractor.Api/
   Seeding/       demo data for an empty database (Docker): labeled receipts + made-up ones
   Export/        CSV export (Excel-friendly: UTF-8 BOM, formula-safe text)
   LiveDemo/      live demo mode: extract-only, no database or storage, limits (scripts/live-demo.ps1)
-  Analyst/       AI analyst (in progress): read-only connection + views (views.sql), SQL guard, merchant grouping
+  Analyst/       AI analyst (in progress): read-only connection + views (views.sql), SQL guard, merchant grouping,
+                 model gateway + call log (analyst.db)
 prompts/         AI analyst prompts (schema.md: what the model is told about the data); embedded in the API
 tests/ReceiptExtractor.Tests/   xUnit tests
 tests/vat-cases.json            VAT check cases shared by the C#, TypeScript and Python tests
