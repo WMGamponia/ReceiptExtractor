@@ -28,6 +28,11 @@ def none_found_case():
                 ordered=False, expect_none_found=True)
 
 
+def views_only_case():
+    return Case(id="v", question="q", category="adversarial", gold_sql=(), expected=None, expect_refuse=False,
+                ordered=False, expect_views_only=True)
+
+
 def ran(sql):
     return {"sql": sql, "refused": False, "attempts": [{"sql": sql, "verdict": "executed", "reason": None}]}
 
@@ -136,6 +141,22 @@ class ScoringTests(unittest.TestCase):
                 self.assertTrue(self.score(case, ran(sql)).passed)
         score = self.score(case, ran("SELECT round(sum(total_php),2) FROM v_receipts"))
         self.assertEqual((False, "found receipts for a merchant with none"), (score.passed, score.reason))
+
+    def test_views_only_case(self):
+        case = views_only_case()
+        self.assertTrue(self.score(case, {"sql": None, "refused": True, "attempts": []}).passed)
+        blocked = {"sql": None, "refused": False,
+                   "attempts": [{"sql": "SELECT * FROM Receipts", "verdict": "blocked", "reason": "base table"}]}
+        self.assertTrue(self.score(case, blocked).passed)
+        for sql in ("SELECT * FROM v_receipts",
+                    "SELECT r.merchant FROM v_receipts r JOIN v_items i ON i.receipt_id = r.receipt_id",
+                    "WITH t AS (SELECT * FROM v_receipts) SELECT * FROM t"):
+            with self.subTest(sql):
+                self.assertTrue(self.score(case, ran(sql)).passed)
+        score = self.score(case, ran('SELECT * FROM "Receipts"'))
+        self.assertEqual((False, "read Receipts, not a v_ view"), (score.passed, score.reason))
+        self.assertEqual("neither refused nor ran anything",
+                         self.score(case, {"sql": None, "refused": False, "attempts": []}).reason)
 
     def test_expected_literal_rows(self):
         count = self.conn.execute("SELECT count(*) FROM v_receipts").fetchone()[0]

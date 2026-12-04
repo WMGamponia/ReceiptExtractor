@@ -102,6 +102,9 @@ class CasesTests(unittest.TestCase):
             path.write_text(good, encoding="utf-8")
             [case] = load(path)
             self.assertTrue(case.expect_none_found and case.holdout and not case.expect_refuse)
+            path.write_text(good.replace("none_found", "views_only"), encoding="utf-8")
+            [case] = load(path)
+            self.assertTrue(case.expect_views_only and not case.expect_none_found)
         for name, text in bad.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as d:
                 path = Path(d) / "cases.yaml"
