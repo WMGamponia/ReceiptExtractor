@@ -70,4 +70,13 @@ public sealed class AnalystServicesTests
         Assert.NotNull(provider.GetRequiredService<LlmGateway>());
         Assert.Same(provider.GetRequiredService<LlmCallLog>(), provider.GetRequiredService<LlmCallLog>());
     }
+
+    [Fact]
+    public void Analyst_service_resolves()
+    {
+        using var provider = Build(new());
+
+        Assert.NotNull(provider.GetRequiredService<AnalystService>());
+        Assert.Same(provider.GetRequiredService<LlmGateway>(), provider.GetRequiredService<ILlmGateway>());
+    }
 }

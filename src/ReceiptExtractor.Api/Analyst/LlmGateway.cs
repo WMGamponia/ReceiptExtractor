@@ -14,7 +14,7 @@ public sealed record LlmResult(string Content, string Tier, string Provider, str
 /// failure) to the call log. M3 has only the "local" tier; M5 adds local-large, cloud and fallback.
 /// </summary>
 public sealed class LlmGateway(ChatCompletionClient client, LlmCallLog log, IOptions<AnalystOptions> options,
-    TimeProvider time)
+    TimeProvider time) : ILlmGateway
 {
     public async Task<LlmResult> CompleteAsync(LlmRequest request, CancellationToken ct)
     {

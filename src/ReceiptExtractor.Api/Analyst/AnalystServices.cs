@@ -28,6 +28,8 @@ public static class AnalystServices
         services.AddSingleton(sp => new LlmCallLog(sp.GetRequiredService<IOptions<AnalystOptions>>().Value.LogPath,
             sp.GetRequiredService<ILogger<LlmCallLog>>()));
         services.AddSingleton<LlmGateway>();
+        services.AddSingleton<ILlmGateway>(sp => sp.GetRequiredService<LlmGateway>());
+        services.AddSingleton<AnalystService>();
         return services;
     }
 }
