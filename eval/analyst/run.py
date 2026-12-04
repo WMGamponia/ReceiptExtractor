@@ -17,7 +17,6 @@ Needs Ollama running with the app's model.
 
 import argparse
 import json
-import subprocess
 import sys
 import tempfile
 from collections import Counter
@@ -25,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import fixture
-from .judge import apply as apply_verdicts, judge_outputs
+from .judge import apply as apply_verdicts, judge_outputs, stream_lines
 from .cases import Case, load
 from .db import open_analyst
 from .merchant_names import ROOT
@@ -55,13 +54,9 @@ def runner_command(db: Path, today: str, model: str, log_path: Path, large_model
 def run_cases(cases: list[Case], db: Path, today: str, model: str, log_path: Path,
               large_model: str | None = None) -> list[dict]:
     """Feeds the questions to the runner and collects one output per case, printing progress as they come."""
-    questions = "".join(json.dumps({"id": c.id, "question": c.question}, ensure_ascii=False) + "\n" for c in cases)
-    process = subprocess.Popen(runner_command(db, today, model, log_path, large_model), cwd=ROOT, stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, text=True, encoding="utf-8")
-    process.stdin.write(questions)
-    process.stdin.close()
+    questions = [json.dumps({"id": c.id, "question": c.question}, ensure_ascii=False) for c in cases]
     outputs = []
-    for line in process.stdout:
+    for line in stream_lines(runner_command(db, today, model, log_path, large_model), questions, "analyst runner"):
         line = line.strip()
         if not line.startswith("{"):
             continue  # dotnet run's own build messages
@@ -70,8 +65,6 @@ def run_cases(cases: list[Case], db: Path, today: str, model: str, log_path: Pat
             raise SystemExit(f"Runner: {out['error']}")
         outputs.append(out)
         print(f"  {out['id']}: {out['latency_ms']:,} ms, {out['attempt_count']} attempt(s)", flush=True)
-    if process.wait() != 0:
-        raise SystemExit(f"The analyst runner exited with code {process.returncode}.")
     return outputs
 
 

@@ -15,6 +15,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from . import fixture
@@ -25,6 +26,31 @@ OUTPUTS = HERE / "outputs"
 RUNS = HERE / "runs"
 PROJECT = ROOT / "src" / "ReceiptExtractor.Api"
 MODELS = ("local", "large", "routed")
+
+
+def stream_lines(command: list[str], lines: list[str], name: str = "runner"):
+    """
+    Runs command with the lines on stdin and yields its stdout lines as they come. The input is written on its own
+    thread: the runner answers each line before reading the next, so writing it all first fills both pipes (about
+    4 KB on Windows) and hangs.
+    """
+    process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                               encoding="utf-8")
+
+    def feed():
+        try:
+            for line in lines:
+                process.stdin.write(line + "\n")
+            process.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass  # the runner stopped early; its exit code says why
+
+    writer = threading.Thread(target=feed, daemon=True)
+    writer.start()
+    yield from process.stdout
+    writer.join()
+    if process.wait() != 0:
+        raise SystemExit(f"The {name} exited with code {process.returncode}.")
 
 
 def judge_command(today: str, log_path: Path) -> list[str]:
@@ -46,12 +72,9 @@ def judge_outputs(outputs: list[dict], today: str, log_path: Path) -> dict[str, 
     requests = judge_requests(outputs)
     if not requests:
         return {}
-    process = subprocess.Popen(judge_command(today, log_path), cwd=ROOT, stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, text=True, encoding="utf-8")
-    process.stdin.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in requests))
-    process.stdin.close()
     verdicts = {}
-    for line in process.stdout:
+    for line in stream_lines(judge_command(today, log_path), [json.dumps(r, ensure_ascii=False) for r in requests],
+                             "judge runner"):
         line = line.strip()
         if not line.startswith("{"):
             continue  # dotnet run's own build messages
@@ -60,8 +83,6 @@ def judge_outputs(outputs: list[dict], today: str, log_path: Path) -> dict[str, 
             raise SystemExit(f"Judge runner: {out['error']}")
         verdicts[out["id"]] = {"verdict": out["verdict"], "reason": out["reason"], "model": out["model"]}
         print(f"  {out['id']}: {out['verdict']} ({out['latency_ms']:,} ms)", flush=True)
-    if process.wait() != 0:
-        raise SystemExit(f"The judge runner exited with code {process.returncode}.")
     return verdicts
 
 
