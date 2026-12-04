@@ -121,6 +121,12 @@ def diff(old: dict[str, bool], new: dict[str, bool]) -> tuple[list[str], list[st
     return failing, passing
 
 
+def previous_results(conn, cases: list[Case], committed: list[dict]) -> dict[str, bool]:
+    """Pass or fail per case in the committed outputs; cases added since then are left out, not counted as failing."""
+    ran = {o["id"] for o in committed}
+    return {s.case_id: s.passed for s in score_outputs(conn, [c for c in cases if c.id in ran], committed)}
+
+
 def judge_flips(old: list[dict], new: list[dict]) -> tuple[list[str], list[str]]:
     """(newly unfaithful, newly faithful) among the cases the judge passed or failed both times."""
     def verdicts(outputs):
@@ -220,8 +226,8 @@ def main(argv: list[str] | None = None) -> int:
 
         print(report(cases, outputs, scores))
         if committed is not None:
-            old = score_outputs(conn, cases, [o for o in committed["cases"] if o["id"] in {c.id for c in cases}])
-            failing, passing = diff({s.case_id: s.passed for s in old}, {s.case_id: s.passed for s in scores})
+            old = previous_results(conn, cases, committed["cases"])
+            failing, passing = diff(old, {s.case_id: s.passed for s in scores})
             print(f"Against the committed outputs (prompt {committed.get('prompt_version')}): "
                   f"newly failing {failing or 'none'}, newly passing {passing or 'none'}")
             if args.judge:

@@ -5,7 +5,7 @@ import unittest
 from . import fixture
 from .cases import Case
 from .db import open_analyst
-from .run import check, diff, judge_flips, report, runner_command, score_outputs
+from .run import check, diff, judge_flips, previous_results, report, runner_command, score_outputs
 
 TOTAL = "SELECT round(sum(total_php), 2) FROM v_receipts"
 
@@ -145,6 +145,12 @@ class RunTests(unittest.TestCase):
         new = [judged("a", "fail"), judged("b", "pass"), judged("c", "pass"), judged("e", "fail"), judged("f", "fail")]
 
         self.assertEqual((["a"], ["b"]), judge_flips(old, new))
+
+    def test_previous_results_skip_cases_the_committed_file_lacks(self):
+        # A case added since the last committed run isn't "newly passing": it was never run before.
+        results = previous_results(self.conn, [case("a"), case("b")], [output("a", "SELECT 1")])
+
+        self.assertEqual({"a": False}, results)
 
     def test_diff_lists_newly_failing_and_passing(self):
         old = {"a": True, "b": False, "c": True}
