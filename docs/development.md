@@ -121,6 +121,19 @@ python -m eval.analyst.fixture    # build eval/analyst/fixture.db and print the 
 `cases.yaml` holds the questions with gold SQL (or `expect: refuse`); `scoring.py` passes an answer when its SQL
 returns the same rows as the gold SQL (extra columns allowed, numbers within ₱0.01).
 
+To run the cases through the real analyst (Ollama running with the app's model):
+
+```bash
+python -m eval.analyst.run                # all cases; updates outputs/local.json (commit it)
+python -m eval.analyst.run --case march   # one case; writes runs/ only
+python -m eval.analyst.run --offline      # re-score the committed outputs, no model needed
+```
+
+It starts the API in `--AnalystEval:Enabled=true` mode (no web server: questions in and results out as JSON lines),
+then prints the pass rate per category, average attempts and latency, each failure with its reason, and which
+cases newly fail or pass against the committed `outputs/local.json`. Every run is also kept in
+`eval/analyst/runs/` (gitignored) with the model calls' log, `calls.db`.
+
 The analyst's model calls go through `LlmGateway`, which logs each one to `analyst.db`, next to `receipts.db` in the
 data folder: time, task, model, tokens, cost, latency and success. It never stores the question, the prompt or the
 answer. One test calls your real local model; it's skipped unless you ask for it (Ollama running, 8B pulled):
@@ -168,8 +181,9 @@ src/ReceiptExtractor.Api/
   Export/        CSV export (Excel-friendly: UTF-8 BOM, formula-safe text)
   LiveDemo/      live demo mode: extract-only, no database or storage, limits (scripts/live-demo.ps1)
   Analyst/       AI analyst (in progress): read-only connection + views (views.sql), SQL guard, merchant grouping,
-                 model gateway + call log (analyst.db)
-prompts/         AI analyst prompts (schema.md: what the model is told about the data); embedded in the API
+                 model gateway + call log (analyst.db), question → answer loop (AnalystService), eval runner mode
+prompts/         AI analyst prompts (system.md: rules and actions, schema.md: the data, answer.md: the answer
+                 writer); embedded in the API
 tests/ReceiptExtractor.Tests/   xUnit tests
 tests/vat-cases.json            VAT check cases shared by the C#, TypeScript and Python tests
 tests/confidence-cases.json     confidence score and gate cases shared by the C#, TypeScript and Python tests
@@ -200,7 +214,8 @@ eval/
   make_demo_receipts.py    synthetic receipts for the demo site, read by the real app
   merchant_aliases.json    store name ↔ company name equivalents
   analyst/                 AI analyst eval: fixture.py (synthetic receipts), cases.yaml, scoring.py (execution match),
-                           merchant_names.py (port of MerchantNames.cs), receipts_table.sql (the app's table)
+                           merchant_names.py (port of MerchantNames.cs), receipts_table.sql (the app's table),
+                           run.py (runs the cases through the analyst), outputs/local.json (latest committed run)
   RESULTS.md               latest scores
 SCOPE.md         what the MVP does and doesn't do
 ROADMAP.md       steps to finish

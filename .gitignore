@@ -36,3 +36,6 @@ Thumbs.db
 
 # Local scratch (screenshots from Claude sessions)
 Claude outputs/
+
+# AI analyst eval runs (call log and per-run results; outputs/ is committed)
+eval/analyst/runs/

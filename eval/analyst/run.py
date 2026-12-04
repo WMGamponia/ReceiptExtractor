@@ -1,0 +1,157 @@
+"""
+Runs the AI analyst eval: every case in cases.yaml through the app's analyst (the API's --AnalystEval mode, no web
+server) on fixture.db with "today" pinned, then scores the SQL it ran with scoring.py.
+
+    python -m eval.analyst.run                 # all cases; writes runs/<time>_<prompt>.json and outputs/local.json
+    python -m eval.analyst.run --case march    # one case; writes runs/ only
+    python -m eval.analyst.run --offline       # re-score the committed outputs/local.json, no model needed
+
+outputs/<model>.json is committed (made-up data only) and re-generated after any prompt change; the run prints which
+cases newly fail or newly pass against the committed file. runs/ is gitignored, and holds the call log (calls.db).
+Needs Ollama running with the app's model.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import fixture
+from .cases import Case, load
+from .db import open_analyst
+from .merchant_names import ROOT
+from .scoring import Score, score_case
+
+HERE = Path(__file__).resolve().parent
+RUNS = HERE / "runs"
+OUTPUTS = HERE / "outputs"
+PROJECT = ROOT / "src" / "ReceiptExtractor.Api"
+MODELS = ("local",)
+
+
+def runner_command(db: Path, today: str, model: str, log_path: Path) -> list[str]:
+    build = Path(tempfile.gettempdir()) / "receipt-analyst-eval-build"
+    return ["dotnet", "run", "--project", str(PROJECT), "-c", "Release", "--artifacts-path", str(build),
+            "--no-launch-profile", "--",
+            "--AnalystEval:Enabled=true", f"--AnalystEval:Database={db}", f"--AnalystEval:Today={today}",
+            f"--AnalystEval:Model={model}", f"--Analyst:LogPath={log_path}"]
+
+
+def run_cases(cases: list[Case], db: Path, today: str, model: str, log_path: Path) -> list[dict]:
+    """Feeds the questions to the runner and collects one output per case, printing progress as they come."""
+    questions = "".join(json.dumps({"id": c.id, "question": c.question}, ensure_ascii=False) + "\n" for c in cases)
+    process = subprocess.Popen(runner_command(db, today, model, log_path), cwd=ROOT, stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    process.stdin.write(questions)
+    process.stdin.close()
+    outputs = []
+    for line in process.stdout:
+        line = line.strip()
+        if not line.startswith("{"):
+            continue  # dotnet run's own build messages
+        out = json.loads(line)
+        if "error" in out:
+            raise SystemExit(f"Runner: {out['error']}")
+        outputs.append(out)
+        print(f"  {out['id']}: {out['latency_ms']:,} ms, {out['attempt_count']} attempt(s)", flush=True)
+    if process.wait() != 0:
+        raise SystemExit(f"The analyst runner exited with code {process.returncode}.")
+    return outputs
+
+
+def score_outputs(conn, cases: list[Case], outputs: list[dict]) -> list[Score]:
+    by_id = {o["id"]: o for o in outputs}
+    return [score_case(conn, c, by_id[c.id]) if c.id in by_id else Score(c.id, False, "no output") for c in cases]
+
+
+def report(cases: list[Case], outputs: list[dict], scores: list[Score]) -> str:
+    passed = sum(s.passed for s in scores)
+    lines = [f"Passed {passed}/{len(scores)} ({passed / len(scores):.0%})" if scores else "No cases."]
+
+    category = {c.id: c.category for c in cases}
+    totals, wins = Counter(), Counter()
+    for s in scores:
+        totals[category[s.case_id]] += 1
+        wins[category[s.case_id]] += s.passed
+    lines += [f"  {name:20} {wins[name]}/{totals[name]}" for name in totals]
+
+    if outputs:
+        attempts = sum(o.get("attempt_count", 0) for o in outputs) / len(outputs)
+        latency = sum(o.get("latency_ms", 0) for o in outputs) / len(outputs)
+        cost = sum(float(o.get("cost_usd", 0)) for o in outputs)
+        lines.append(f"Average attempts {attempts:.1f}, average latency {latency:,.0f} ms, total cost ${cost:.4f}")
+
+    failures = [s for s in scores if not s.passed]
+    if failures:
+        lines.append("Failures:")
+        lines += [f"  {s.case_id}: {s.reason}" for s in failures]
+    return "\n".join(lines)
+
+
+def diff(old: dict[str, bool], new: dict[str, bool]) -> tuple[list[str], list[str]]:
+    """(newly failing, newly passing) among the cases scored both times."""
+    failing = [i for i, ok in new.items() if not ok and old.get(i) is True]
+    passing = [i for i, ok in new.items() if ok and old.get(i) is False]
+    return failing, passing
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--model", default="local", choices=MODELS)
+    parser.add_argument("--case", help="run only this case id (writes runs/ only)")
+    parser.add_argument("--offline", action="store_true", help="re-score the committed outputs, no model calls")
+    args = parser.parse_args(argv)
+
+    cases = load()
+    if args.case:
+        cases = [c for c in cases if c.id == args.case]
+        if not cases:
+            parser.error(f"no case {args.case!r}")
+
+    db = fixture.ensure()
+    outputs_file = OUTPUTS / f"{args.model}.json"
+    committed = json.loads(outputs_file.read_text(encoding="utf-8")) if outputs_file.exists() else None
+    conn = open_analyst(db)
+    try:
+        if args.offline:
+            if committed is None:
+                parser.error(f"{outputs_file} doesn't exist yet: run without --offline first")
+            outputs = [o for o in committed["cases"] if o["id"] in {c.id for c in cases}]
+            print(report(cases, outputs, score_outputs(conn, cases, outputs)))
+            return 0
+
+        today = fixture.PINNED_TODAY.isoformat()
+        print(f"Running {len(cases)} case(s) with the {args.model} model...", flush=True)
+        outputs = run_cases(cases, db, today, args.model, RUNS / "calls.db")
+        scores = score_outputs(conn, cases, outputs)
+        versions = {k: outputs[0][k] if outputs else None for k in ("prompt_version", "schema_version")}
+        record = {"model": args.model, "today": today, **versions, "cases": outputs}
+
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        _write_json(RUNS / f"{stamp}_{versions['prompt_version']}.json",
+                    {**record, "scores": [vars(s) for s in scores]})
+        if not args.case:
+            _write_json(outputs_file, record)
+
+        print(report(cases, outputs, scores))
+        if committed is not None:
+            old = score_outputs(conn, cases, [o for o in committed["cases"] if o["id"] in {c.id for c in cases}])
+            failing, passing = diff({s.case_id: s.passed for s in old}, {s.case_id: s.passed for s in scores})
+            print(f"Against the committed outputs (prompt {committed.get('prompt_version')}): "
+                  f"newly failing {failing or 'none'}, newly passing {passing or 'none'}")
+        return 0
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

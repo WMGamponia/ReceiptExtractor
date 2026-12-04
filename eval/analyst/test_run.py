@@ -1,0 +1,70 @@
+"""The analyst eval driver: runner command, scoring of runner output, report and diff."""
+
+import unittest
+
+from . import fixture
+from .cases import Case
+from .db import open_analyst
+from .run import diff, report, runner_command, score_outputs
+
+TOTAL = "SELECT round(sum(total_php), 2) FROM v_receipts"
+
+
+def case(case_id, category="totals"):
+    return Case(id=case_id, question="How much?", category=category, gold_sql=(TOTAL,), expected=None,
+                expect_refuse=False, ordered=False)
+
+
+def output(case_id, sql, latency=1000, attempts=1):
+    return {"id": case_id, "sql": sql, "refused": False, "failed": False, "attempt_count": attempts,
+            "latency_ms": latency, "cost_usd": 0,
+            "attempts": [{"sql": sql, "verdict": "executed", "reason": None}] if sql else []}
+
+
+class RunTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.conn = open_analyst(fixture.ensure())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.conn.close()
+
+    def test_runner_command_has_the_flags_and_paths(self):
+        cmd = runner_command(fixture.DEFAULT_PATH, "2026-11-18", "local", fixture.HERE / "runs" / "calls.db")
+
+        self.assertEqual(["dotnet", "run"], cmd[:2])
+        self.assertIn("--no-launch-profile", cmd)
+        self.assertIn("--AnalystEval:Enabled=true", cmd)
+        self.assertIn(f"--AnalystEval:Database={fixture.DEFAULT_PATH}", cmd)
+        self.assertIn("--AnalystEval:Today=2026-11-18", cmd)
+        self.assertIn("--AnalystEval:Model=local", cmd)
+        self.assertIn(f"--Analyst:LogPath={fixture.HERE / 'runs' / 'calls.db'}", cmd)
+        self.assertLess(cmd.index("--"), cmd.index("--AnalystEval:Enabled=true"))
+
+    def test_score_outputs_passes_gold_and_fails_missing(self):
+        scores = score_outputs(self.conn, [case("a"), case("b")], [output("a", TOTAL)])
+
+        self.assertEqual([("a", True, ""), ("b", False, "no output")],
+                         [(s.case_id, s.passed, s.reason) for s in scores])
+
+    def test_report_shows_pass_count_and_failures(self):
+        cases = [case("a"), case("b", "merchant")]
+        outputs = [output("a", TOTAL, latency=1000), output("b", "SELECT 1", latency=3000, attempts=2)]
+
+        text = report(cases, outputs, score_outputs(self.conn, cases, outputs))
+
+        self.assertIn("1/2", text)
+        self.assertIn("b: result differs", text)
+        self.assertIn("2,000 ms", text)
+        self.assertIn("1.5", text)
+
+    def test_diff_lists_newly_failing_and_passing(self):
+        old = {"a": True, "b": False, "c": True}
+        new = {"a": False, "b": True, "c": True, "d": False}
+
+        self.assertEqual((["a"], ["b"]), diff(old, new))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -48,6 +48,11 @@ Keep ROADMAP.md checkboxes in sync too.
   `Ollama:Model`/`Ollama:BaseUrl` unless `Analyst:Local` is set). Calls are logged to `analyst.db` in the data folder
   (`LlmCallLog`), never with prompt or answer text. `AddAnalyst` is for the app only, never the live demo.
   `ANALYST_OLLAMA=1` runs the real-model smoke test (`OllamaFact`).
+  The loop is `AnalystService` (prompts `prompts/system.md` and `answer.md`; `prompt_version` hashes every
+  `prompts/*.md`). Code formats money and checks every number in the answer (`AnswerChecks`); the model never does
+  date math (`QuestionContext`). Eval: `python -m eval.analyst.run` (needs Ollama) drives the API's
+  `--AnalystEval:Enabled=true` mode and writes `eval/analyst/outputs/local.json`, which is committed: re-run it after
+  any prompt change, commit it and report the diff it prints (`--offline` re-scores it without a model).
 - Packaged exe: `publish.cmd` builds web/dist into the API's wwwroot, then a self-contained single-file
   win-x64 publish. Non-Development runs use a `data` folder next to the exe and port 5080 (`Hosting/DesktopMode.cs`).
 - Docker: `Dockerfile` (same app, Linux) + `docker-compose.yml` (app only; `--profile ai` adds Ollama + `ollama-pull`).
