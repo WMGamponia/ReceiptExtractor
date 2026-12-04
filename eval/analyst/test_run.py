@@ -10,9 +10,9 @@ from .run import diff, report, runner_command, score_outputs
 TOTAL = "SELECT round(sum(total_php), 2) FROM v_receipts"
 
 
-def case(case_id, category="totals"):
+def case(case_id, category="totals", holdout=False):
     return Case(id=case_id, question="How much?", category=category, gold_sql=(TOTAL,), expected=None,
-                expect_refuse=False, ordered=False)
+                expect_refuse=False, ordered=False, holdout=holdout)
 
 
 def output(case_id, sql, latency=1000, attempts=1, model="local:qwen3-vl:8b-instruct"):
@@ -76,6 +76,16 @@ class RunTests(unittest.TestCase):
         text = report(cases, outputs, score_outputs(self.conn, cases, outputs))
 
         self.assertIn("Answered by: local 2, local-large 1", text)
+
+    def test_report_shows_holdout_line(self):
+        cases = [case("a", holdout=True), case("b", holdout=True), case("c")]
+        outputs = [output("a", TOTAL), output("b", "SELECT 1"), output("c", TOTAL)]
+
+        text = report(cases, outputs, score_outputs(self.conn, cases, outputs))
+        self.assertIn("Held out: 1/2 (50%)", text)
+
+        plain = [case("c")]
+        self.assertNotIn("Held out", report(plain, outputs[2:], score_outputs(self.conn, plain, outputs[2:])))
 
     def test_diff_lists_newly_failing_and_passing(self):
         old = {"a": True, "b": False, "c": True}

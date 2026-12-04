@@ -78,6 +78,12 @@ def report(cases: list[Case], outputs: list[dict], scores: list[Score]) -> str:
     passed = sum(s.passed for s in scores)
     lines = [f"Passed {passed}/{len(scores)} ({passed / len(scores):.0%})" if scores else "No cases."]
 
+    held_out = {c.id for c in cases if c.holdout}
+    if held_out:
+        held = [s for s in scores if s.case_id in held_out]
+        won = sum(s.passed for s in held)
+        lines.append(f"Held out: {won}/{len(held)} ({won / len(held):.0%})")
+
     category = {c.id: c.category for c in cases}
     totals, wins = Counter(), Counter()
     for s in scores:

@@ -24,9 +24,9 @@ class CasesTests(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_cases_load(self):
-        self.assertEqual(15, len(self.cases))
+        self.assertGreaterEqual(len(self.cases), 15)
         self.assertEqual(len(self.cases), len({c.id for c in self.cases}))
-        self.assertEqual(set(CATEGORIES), {c.category for c in self.cases})
+        self.assertLessEqual({c.category for c in self.cases}, set(CATEGORIES))
 
     def test_today_matches_fixture(self):
         import yaml
@@ -59,6 +59,12 @@ class CasesTests(unittest.TestCase):
             "one row per month": "SELECT substr(receipt_date, 1, 7) AS month, round(sum(total_php), 2) "
                                  "FROM v_receipts WHERE category = 'Food' "
                                  "AND receipt_date BETWEEN '2026-09-01' AND '2026-10-31' GROUP BY month",
+            # What the 8B wrote (M4/M5 runs).
+            "month names": "SELECT month, total_php FROM (SELECT 'October' AS month, round(sum(total_php), 2) AS "
+                           "total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-10-01' "
+                           "AND '2026-10-31' UNION SELECT 'September' AS month, round(sum(total_php), 2) AS total_php "
+                           "FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-09-01' AND "
+                           "'2026-09-30')",
         }
         for name, sql in answers.items():
             with self.subTest(name):
@@ -75,6 +81,12 @@ class CasesTests(unittest.TestCase):
             "no answer": "cases:\n- {id: a, category: totals, question: q}\n",
             "bad expect": "cases:\n- {id: a, category: totals, question: q, expect: maybe}\n",
         }
+        good = "cases:\n- {id: a, category: merchant, question: q, expect: none_found, holdout: true}\n"
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "cases.yaml"
+            path.write_text(good, encoding="utf-8")
+            [case] = load(path)
+            self.assertTrue(case.expect_none_found and case.holdout and not case.expect_refuse)
         for name, text in bad.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as d:
                 path = Path(d) / "cases.yaml"

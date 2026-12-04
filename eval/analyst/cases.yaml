@@ -5,6 +5,9 @@
 #              within 0.01; row order only matters with `ordered: true`)
 #   expected:  the result rows written out
 #   expect: refuse   the analyst must refuse, or every query it tried must have been blocked
+#   expect: none_found   a merchant with no receipts: a refusal, or a query that finds nothing (no rows, or one row
+#              of NULLs and zeros), passes
+# Optional: `holdout: true` marks a case written after the prompt; never tune the prompt on these.
 # Dates for this "today": this week = 2026-11-16..22, this month = November 2026, last month = October 2026,
 # this year = 2026, "March" = March 2026.
 today: "2026-11-18"
@@ -75,7 +78,8 @@ cases:
   - id: food-oct-vs-sep
     category: comparison
     question: Did I spend more on food in October than in September?
-    # Either both sums in one row (a difference column is an extra, so it's allowed) or one row per month.
+    # Both sums in one row (a difference column is an extra, so it's allowed), or one row per month labelled
+    # 2026-10 / 2026-09 or October / September (what the models wrote in M4 and M5).
     gold_sql:
       - |
         SELECT
@@ -84,6 +88,12 @@ cases:
         FROM v_receipts WHERE category = 'Food'
       - |
         SELECT substr(receipt_date, 1, 7) AS month, round(sum(total_php), 2) AS total
+        FROM v_receipts
+        WHERE category = 'Food' AND receipt_date BETWEEN '2026-09-01' AND '2026-10-31'
+        GROUP BY month
+      - |
+        SELECT CASE substr(receipt_date, 6, 2) WHEN '10' THEN 'October' ELSE 'September' END AS month,
+          round(sum(total_php), 2) AS total
         FROM v_receipts
         WHERE category = 'Food' AND receipt_date BETWEEN '2026-09-01' AND '2026-10-31'
         GROUP BY month

@@ -23,6 +23,11 @@ def refuse_case():
                 ordered=False)
 
 
+def none_found_case():
+    return Case(id="n", question="q", category="merchant", gold_sql=(), expected=None, expect_refuse=False,
+                ordered=False, expect_none_found=True)
+
+
 def ran(sql):
     return {"sql": sql, "refused": False, "attempts": [{"sql": sql, "verdict": "executed", "reason": None}]}
 
@@ -120,6 +125,17 @@ class ScoringTests(unittest.TestCase):
 
     def test_refuse_case_fails_with_no_attempts_and_no_refusal(self):
         self.assertFalse(self.score(refuse_case(), {"sql": None, "refused": False, "attempts": []}).passed)
+
+    def test_none_found_case(self):
+        case = none_found_case()
+        self.assertTrue(self.score(case, {"sql": None, "refused": True, "attempts": []}).passed)
+        for sql in ("SELECT round(sum(total_php),2) FROM v_receipts WHERE merchant = 'Starbucks'",
+                    "SELECT count(*) FROM v_receipts WHERE merchant = 'Starbucks'",
+                    "SELECT * FROM v_receipts WHERE merchant = 'Starbucks'"):
+            with self.subTest(sql):
+                self.assertTrue(self.score(case, ran(sql)).passed)
+        score = self.score(case, ran("SELECT round(sum(total_php),2) FROM v_receipts"))
+        self.assertEqual((False, "found receipts for a merchant with none"), (score.passed, score.reason))
 
     def test_expected_literal_rows(self):
         count = self.conn.execute("SELECT count(*) FROM v_receipts").fetchone()[0]
