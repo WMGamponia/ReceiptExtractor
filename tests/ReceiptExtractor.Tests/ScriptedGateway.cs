@@ -2,7 +2,10 @@ using ReceiptExtractor.Api.Analyst;
 
 namespace ReceiptExtractor.Tests;
 
-/// <summary>A model that replies from a script (text or an exception per call) and records every request.</summary>
+/// <summary>
+/// A model that replies from a script (text or an exception per call) and records every request. It answers as the
+/// requested tier: qwen3-vl:8b-instruct for local, qwen3:14b for local-large.
+/// </summary>
 public sealed class ScriptedGateway : ILlmGateway
 {
     private readonly Queue<object> _replies;
@@ -20,11 +23,13 @@ public sealed class ScriptedGateway : ILlmGateway
         return _replies.Dequeue() switch
         {
             Exception e => Task.FromException<LlmResult>(e),
-            string content => Task.FromResult(new LlmResult(content, "local", "local", "qwen3-vl:8b-instruct",
+            string content => Task.FromResult(new LlmResult(content, request.Tier, "local", Model(request.Tier),
                 TokensIn: 100, TokensOut: 10, CostUsd: 0m, LatencyMs: 5)),
             var other => throw new InvalidOperationException($"Unsupported reply {other}."),
         };
     }
+
+    public static string Model(string tier) => tier == "local-large" ? "qwen3:14b" : "qwen3-vl:8b-instruct";
 
     public static string Sql(string query, string interpretation = "Total spent at Jollibee last month.") =>
         System.Text.Json.JsonSerializer.Serialize(new { action = "run_sql", query, interpretation });

@@ -36,9 +36,17 @@ public sealed class AnalystServiceTests : IDisposable
     // Noon in Manila on the pinned day.
     private static readonly TimeProvider Pinned = new FixedTime(new DateTimeOffset(2026, 11, 18, 4, 0, 0, TimeSpan.Zero));
 
-    private Task<AnalystAnswer> Ask(ScriptedGateway gateway, string question = Question, AnalystOptions? options = null) =>
-        new AnalystService(gateway, Pinned, Options.Create(options ?? new AnalystOptions())).AskAsync(question, _db.Path,
-            CancellationToken.None);
+    // The M4 tests run one tier; the routing tests pass Routed.
+    private Task<AnalystAnswer> Ask(ScriptedGateway gateway, string question = Question, AnalystOptions? options = null,
+        CancellationToken ct = default) =>
+        new AnalystService(gateway, Pinned, Options.Create(options ?? new AnalystOptions { Routing = ["local"] }))
+            .AskAsync(question, _db.Path, ct);
+
+    // As the app sets them up: the local tier's model comes from the Ollama settings.
+    private static AnalystOptions Routed => new()
+    {
+        Routing = ["local", "local-large"], Local = { Model = "qwen3-vl:8b-instruct" },
+    };
 
     private static string LastMessage(LlmRequest request) => request.Messages[^1].Content;
 
@@ -304,5 +312,146 @@ public sealed class AnalystServiceTests : IDisposable
         Assert.True(answer.Failed && blank.Failed);
         Assert.Equal("Ask a question of up to 500 characters.", answer.Answer);
         Assert.Empty(gateway.Requests);
+    }
+
+    // ---- Routing (M5) ----
+
+    private const string Blocked = "SELECT * FROM Receipts";
+    private const string Nobody = "SELECT round(sum(total_php),2) AS total FROM v_receipts WHERE merchant = 'Nobody'";
+
+    private static List<LlmRequest> SqlRequests(ScriptedGateway gateway) =>
+        gateway.Requests.Where(r => r.Task == LlmTask.Sql).ToList();
+
+    [Fact]
+    public async Task Escalates_after_three_failed_attempts()
+    {
+        var gateway = new ScriptedGateway(Sql(Blocked), Sql(Blocked), Sql(Blocked), Sql(JollibeeOct),
+            Answer("You spent ₱400.50."));
+
+        var answer = await Ask(gateway, options: Routed);
+
+        var sql = SqlRequests(gateway);
+        Assert.Equal(["local", "local", "local", "local-large"], sql.Select(r => r.Tier));
+        Assert.Equal("escalated: 3 failed attempts", sql[3].RoutingReason);
+        Assert.Null(sql[0].RoutingReason);
+        Assert.Equal(2, sql[3].Messages.Count); // a fresh conversation
+        Assert.Equal(4, answer.Attempts);
+        Assert.Equal("local-large:qwen3:14b", answer.Model);
+        Assert.StartsWith("local:qwen3-vl:8b-instruct failed after 3 attempts", answer.Routing[0]);
+        Assert.Equal(["local", "local", "local", "local-large"], answer.Trace.Select(t => t.Tier));
+        Assert.StartsWith("You spent ₱400.50.", answer.Answer);
+        Assert.Equal("local", gateway.Requests[^1].Tier); // the answer step stays on the 8B
+        Assert.Equal(LlmTask.Answer, gateway.Requests[^1].Task);
+    }
+
+    [Fact]
+    public async Task Unavailable_tier_falls_back_without_counting_an_attempt()
+    {
+        var gateway = new ScriptedGateway(new LlmUnavailableException("down"), Sql(JollibeeOct), Answer("₱400.50"));
+
+        var answer = await Ask(gateway, options: Routed);
+
+        Assert.Equal(1, answer.Attempts);
+        Assert.Equal("local:qwen3-vl:8b-instruct unavailable: down", answer.Routing[0]);
+        Assert.Equal("fallback: local unavailable", SqlRequests(gateway)[1].RoutingReason);
+        Assert.False(answer.Failed);
+    }
+
+    [Fact]
+    public async Task All_tiers_down_says_start_ollama()
+    {
+        var gateway = new ScriptedGateway(new LlmUnavailableException(ChatCompletionClient.NotRunning),
+            new LlmUnavailableException("The model qwen3:14b isn't installed. Run: ollama pull qwen3:14b"));
+
+        var answer = await Ask(gateway, options: Routed);
+
+        Assert.True(answer.Failed);
+        Assert.Equal(ChatCompletionClient.NotRunning, answer.Answer);
+        Assert.Equal(0, answer.Attempts);
+        Assert.Equal(2, answer.Routing.Count);
+    }
+
+    [Fact]
+    public async Task Missing_large_model_keeps_the_local_error()
+    {
+        var gateway = new ScriptedGateway(Sql(Blocked), Sql(Blocked), Sql(Blocked),
+            new LlmUnavailableException("The model qwen3:14b isn't installed. Run: ollama pull qwen3:14b"));
+
+        var answer = await Ask(gateway, options: Routed);
+
+        Assert.True(answer.Failed);
+        Assert.StartsWith("I couldn't answer that. That query was blocked:", answer.Answer);
+        Assert.Contains("unavailable", answer.Routing[1]);
+    }
+
+    [Fact]
+    public async Task Refusal_is_not_escalated()
+    {
+        var gateway = new ScriptedGateway(Cannot("I only have receipt totals, not items."));
+
+        var answer = await Ask(gateway, "How much on chicken?", Routed);
+
+        Assert.True(answer.Refused);
+        Assert.Single(gateway.Requests);
+    }
+
+    [Fact]
+    public async Task Odd_result_escalates_once()
+    {
+        var gateway = new ScriptedGateway(Sql(Nobody), Sql(JollibeeOct), Answer("₱400.50"));
+
+        var answer = await Ask(gateway, options: Routed);
+
+        Assert.Equal(JollibeeOct, answer.Sql);
+        Assert.Equal(400.5, Assert.Single(Assert.Single(answer.Rows)));
+        Assert.Contains("local:qwen3-vl:8b-instruct found nothing", answer.Routing);
+        Assert.Equal("escalated: nothing found", SqlRequests(gateway)[1].RoutingReason);
+        Assert.Equal(2, answer.Attempts);
+    }
+
+    [Fact]
+    public async Task Odd_on_both_tiers_is_nothing_found()
+    {
+        var gateway = new ScriptedGateway(Sql(Nobody, "Local look."), Sql(Nobody + " ", "Large look."));
+
+        var answer = await Ask(gateway, options: Routed);
+
+        Assert.StartsWith(AnswerChecks.NothingFound + "\nI looked for: Local look.", answer.Answer);
+        Assert.Equal(Nobody, answer.Sql);
+        Assert.False(answer.Failed);
+    }
+
+    [Fact]
+    public async Task Refusal_after_nothing_found_is_nothing_found()
+    {
+        var gateway = new ScriptedGateway(Sql(Nobody, "Local look."), Cannot("I can only answer questions about your receipts."));
+
+        var answer = await Ask(gateway, options: Routed);
+
+        Assert.StartsWith(AnswerChecks.NothingFound, answer.Answer);
+        Assert.False(answer.Refused);
+    }
+
+    [Fact]
+    public async Task Odd_on_the_last_tier_is_not_escalated()
+    {
+        var gateway = new ScriptedGateway(Sql(Nobody));
+
+        var answer = await Ask(gateway);
+
+        Assert.Single(gateway.Requests);
+        Assert.StartsWith(AnswerChecks.NothingFound, answer.Answer);
+    }
+
+    [Fact]
+    public async Task Cancellation_does_not_fall_back()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var gateway = new ScriptedGateway(new OperationCanceledException(cts.Token), Sql(JollibeeOct));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Ask(gateway, options: Routed, ct: cts.Token));
+
+        Assert.Single(gateway.Requests);
     }
 }

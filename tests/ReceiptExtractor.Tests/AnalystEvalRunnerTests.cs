@@ -50,6 +50,8 @@ public sealed class AnalystEvalRunnerTests : IDisposable
         Assert.Equal("Total spent at Jollibee last month.", first.GetProperty("interpretation").GetString());
         var attempt = Assert.Single(first.GetProperty("attempts").EnumerateArray().ToList());
         Assert.Equal(("executed", Total), (attempt.GetProperty("verdict").GetString(), attempt.GetProperty("sql").GetString()));
+        Assert.Equal("local", attempt.GetProperty("tier").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Array, first.GetProperty("routing").ValueKind);
         Assert.Equal(JsonValueKind.Null, attempt.GetProperty("reason").ValueKind);
         Assert.Equal(1, first.GetProperty("attempt_count").GetInt32());
         Assert.Equal("local:qwen3-vl:8b-instruct", first.GetProperty("model").GetString());

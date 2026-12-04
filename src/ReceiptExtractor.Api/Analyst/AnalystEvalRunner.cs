@@ -95,11 +95,15 @@ public static class AnalystEvalRunner
             foreach (var attempt in answer.Trace)
             {
                 json.WriteStartObject();
+                json.WriteString("tier", attempt.Tier);
                 json.WriteString("sql", attempt.Sql);
                 json.WriteString("verdict", attempt.Verdict);
                 json.WriteString("reason", attempt.Reason);
                 json.WriteEndObject();
             }
+            json.WriteEndArray();
+            json.WriteStartArray("routing");
+            foreach (var step in answer.Routing) json.WriteStringValue(step);
             json.WriteEndArray();
             json.WriteNumber("attempt_count", answer.Attempts);
             json.WriteString("model", answer.Model);

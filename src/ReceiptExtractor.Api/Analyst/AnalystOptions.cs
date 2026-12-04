@@ -25,6 +25,9 @@ public sealed class AnalystOptions
 
     public static readonly string[] TierNames = ["local", "local-large"];
 
+    /// <summary>The routing used when Analyst:Routing is empty.</summary>
+    public static readonly IReadOnlyList<string> DefaultRouting = ["local", "local-large"];
+
     /// <summary>The settings of a tier by name ("local" or "local-large").</summary>
     public LlmTierOptions Tier(string name) => name switch
     {

@@ -5,21 +5,24 @@ using Microsoft.Extensions.Options;
 namespace ReceiptExtractor.Api.Analyst;
 
 /// <summary>One query the model tried: <c>executed</c> or <c>blocked</c> (with the reason it was told).</summary>
-public sealed record AnalystAttempt(string Sql, string Verdict, string? Reason);
+public sealed record AnalystAttempt(string Tier, string Sql, string Verdict, string? Reason);
 
 /// <summary>
 /// The analyst's reply. <see cref="Sql"/> is the query whose rows the answer used (null when none ran);
-/// <see cref="Model"/> is "tier:model" of the last SQL-step call.
+/// <see cref="Model"/> is "tier:model" of the call that wrote it (else of the last SQL-step call). <see cref="Routing"/>
+/// lists each step away from a tier, with its reason; <see cref="Attempts"/> counts attempts on every tier.
 /// </summary>
 public sealed record AnalystAnswer(string Answer, string? Sql, IReadOnlyList<string> Columns,
     IReadOnlyList<object?[]> Rows, string? Interpretation, int Attempts, bool Refused, bool Failed, string? Model,
     int LatencyMs, int TokensIn, int TokensOut, decimal CostUsd, int UnconfirmedCount, int UndatedCount,
-    IReadOnlyList<AnalystAttempt> Trace);
+    IReadOnlyList<AnalystAttempt> Trace, IReadOnlyList<string> Routing, bool SqlCached, bool AnswerCached);
 
 /// <summary>
 /// Question → guarded SQL → rows → checked answer (spec section 3). The model picks one action per step; code runs
 /// every query through <see cref="SqlGuard"/>, formats the numbers, checks the answer's numbers against the rows and
-/// falls back to a plain answer from the rows. It never writes anything.
+/// falls back to a plain answer from the rows. It never writes anything. Tiers are tried in Analyst:Routing order, each
+/// in a fresh conversation: a tier that's down is skipped, 3 failed attempts or nothing found moves to the next one
+/// (nothing found only once), and a refusal is final. The answer is always written by the local tier.
 /// </summary>
 public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOptions<AnalystOptions> options)
 {
@@ -50,35 +53,112 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         var merchants = Merchants(connection);
         var context = QuestionContext.Build(Manila.Today(time), question, merchants);
 
+        var settings = options.Value;
+        var routing = settings.Routing.Count > 0 ? settings.Routing : AnalystOptions.DefaultRouting;
+        string? reason = null, lastFailure = null, firstUnavailable = null;
+        Executed? chosen = null, firstOdd = null;
+        var oddAt = -1;
+        for (var i = 0; i < routing.Count; i++)
+        {
+            var tier = routing[i];
+            var model = $"{tier}:{settings.Tier(tier).Model}";
+            var outcome = await RunTierAsync(run, tier, reason, question, context, merchants, connection, ct);
+            switch (outcome)
+            {
+                case Unavailable down:
+                    run.Routing.Add($"{model} unavailable: {down.Message}");
+                    firstUnavailable ??= down.Message;
+                    reason = $"fallback: {tier} unavailable";
+                    break;
+                case Refused refused when firstOdd is null:
+                    return Finish(run, refused.Text, refused: true);
+                case Refused:
+                    chosen = firstOdd; // the bigger model can't answer either: nothing found
+                    break;
+                case Failed failed:
+                    run.Routing.Add($"{model} failed after {failed.Attempts} attempt{(failed.Attempts == 1 ? "" : "s")}: {failed.Error}");
+                    lastFailure ??= failed.Error;
+                    reason = $"escalated: {MaxAttempts} failed attempts";
+                    break;
+                case Executed executed when IsOdd(executed.Result) && firstOdd is null && i + 1 < routing.Count:
+                    run.Routing.Add($"{model} found nothing");
+                    firstOdd = executed;
+                    oddAt = i;
+                    reason = "escalated: nothing found";
+                    break;
+                case Executed executed:
+                    chosen = IsOdd(executed.Result) && firstOdd is not null ? firstOdd : executed;
+                    break;
+            }
+            if (chosen is not null) break;
+            if (oddAt >= 0 && i > oddAt) break; // an odd result gets one escalation, no more
+        }
+        chosen ??= firstOdd;
+
+        if (chosen is null)
+            return lastFailure is not null
+                ? Finish(run, $"{CouldNot} {lastFailure}".TrimEnd(), failed: true)
+                : Finish(run, firstUnavailable ?? CouldNot, failed: true);
+
+        var (sql, result) = (chosen.Sql, chosen.Result);
+        var text = IsOdd(result)
+            ? $"{AnswerChecks.NothingFound}\nI looked for: {sql.Interpretation}"
+            : await WriteAnswerAsync(run, question, sql, result, ct);
+        var review = AnswerChecks.ReviewLines(run.Unconfirmed, run.Undated);
+        if (review.Length > 0) text += "\n\n" + review;
+        run.Model = chosen.Model;
+        return Finish(run, text, executed: sql, result: result);
+    }
+
+    private abstract record TierOutcome;
+    private sealed record Unavailable(string Message) : TierOutcome;
+    private sealed record Refused(string Text) : TierOutcome;
+    private sealed record Failed(string? Error, int Attempts) : TierOutcome;
+    private sealed record Executed(string Tier, string Model, RunSql Sql, QueryResult Result) : TierOutcome;
+
+    /// <summary>
+    /// Up to <see cref="MaxAttempts"/> attempts on one tier, in a fresh conversation. A tier that's down before any
+    /// reply is <see cref="Unavailable"/> and counts no attempt.
+    /// </summary>
+    private async Task<TierOutcome> RunTierAsync(Run run, string tier, string? reason, string question,
+        QuestionContext context, List<string> merchants, AnalystConnection connection, CancellationToken ct)
+    {
         var messages = new List<ChatMessage>
         {
             new("system", AnalystResources.SystemPrompt + "\n\n" + AnalystResources.SchemaDescription),
             new("user", $"Context:\n```json\n{context.ToJson()}\n```\n\nQuestion: {question}"),
         };
-
-        RunSql? executed = null;
-        QueryResult? result = null;
         string? lastError = null;
-        while (executed is null && run.Attempts < MaxAttempts)
+        var first = true;
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            run.Attempts++;
             var finds = 0;
+            var counted = false;
             while (true)
             {
                 LlmResult reply;
                 try
                 {
-                    reply = await gateway.CompleteAsync(new LlmRequest(LlmTask.Sql, messages, ModelActions.Schema), ct);
+                    reply = await gateway.CompleteAsync(
+                        new LlmRequest(LlmTask.Sql, messages, ModelActions.Schema, tier, first ? reason : null), ct);
                 }
                 catch (LlmUnavailableException e)
                 {
-                    return Finish(run, e.Message, failed: true);
+                    // Down before it answered anything: move on without an attempt. Down mid-way: this tier failed.
+                    if (attempt == 0 && !counted) return new Unavailable(e.Message);
+                    return new Failed(lastError ?? e.Message, attempt + (counted ? 1 : 0));
                 }
                 catch (LlmException e)
                 {
+                    if (!counted) { run.Attempts++; counted = true; }
                     lastError = e.Message;
                     break;
                 }
+                finally
+                {
+                    first = false;
+                }
+                if (!counted) { run.Attempts++; counted = true; }
                 run.Add(reply);
                 run.Model = $"{reply.Tier}:{reply.Model}";
                 messages.Add(new ChatMessage("assistant", reply.Content));
@@ -93,8 +173,7 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
                 if (action is CannotAnswer cannot)
                 {
                     var fromQuestion = AnswerChecks.AllowedNumbers(question, "", [], rowCount: null);
-                    var reason = AnswerChecks.NumbersCheck(cannot.Reason, fromQuestion) ? cannot.Reason : GenericRefusal;
-                    return Finish(run, reason, refused: true);
+                    return new Refused(AnswerChecks.NumbersCheck(cannot.Reason, fromQuestion) ? cannot.Reason : GenericRefusal);
                 }
 
                 if (action is FindMerchant find)
@@ -116,29 +195,16 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
                 var verdict = SqlGuard.Run(connection, sql.Query, options.Value, ct);
                 if (verdict.Executed)
                 {
-                    run.Trace.Add(new AnalystAttempt(sql.Query, "executed", null));
-                    executed = sql;
-                    result = verdict.Result;
+                    run.Trace.Add(new AnalystAttempt(tier, sql.Query, "executed", null));
+                    return new Executed(tier, $"{reply.Tier}:{reply.Model}", sql, verdict.Result!);
                 }
-                else
-                {
-                    run.Trace.Add(new AnalystAttempt(sql.Query, "blocked", verdict.BlockedReason));
-                    lastError = $"That query was blocked: {verdict.BlockedReason}";
-                    messages.Add(new ChatMessage("user", $"{lastError} Fix it and reply with one action."));
-                }
+                run.Trace.Add(new AnalystAttempt(tier, sql.Query, "blocked", verdict.BlockedReason));
+                lastError = $"That query was blocked: {verdict.BlockedReason}";
+                messages.Add(new ChatMessage("user", $"{lastError} Fix it and reply with one action."));
                 break;
             }
         }
-
-        if (executed is null || result is null)
-            return Finish(run, $"{CouldNot} {lastError}".TrimEnd(), failed: true);
-
-        var text = IsOdd(result)
-            ? $"{AnswerChecks.NothingFound}\nI looked for: {executed.Interpretation}"
-            : await WriteAnswerAsync(run, question, executed, result, ct);
-        var review = AnswerChecks.ReviewLines(run.Unconfirmed, run.Undated);
-        if (review.Length > 0) text += "\n\n" + review;
-        return Finish(run, text, executed: executed, result: result);
+        return new Failed(lastError, MaxAttempts);
     }
 
     /// <summary>The answer model's text if every number in it checks out (one regeneration), else the template.</summary>
@@ -193,7 +259,7 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         RunSql? executed = null, QueryResult? result = null) =>
         new(text, executed?.Query, result?.Columns ?? [], result?.Rows ?? [], executed?.Interpretation, run.Attempts,
             refused, failed, run.Model, (int)time.GetElapsedTime(run.Started).TotalMilliseconds, run.TokensIn,
-            run.TokensOut, run.CostUsd, run.Unconfirmed, run.Undated, run.Trace);
+            run.TokensOut, run.CostUsd, run.Unconfirmed, run.Undated, run.Trace, run.Routing, false, false);
 
     private sealed class Run(long started)
     {
@@ -206,6 +272,7 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         public int Unconfirmed { get; set; }
         public int Undated { get; set; }
         public List<AnalystAttempt> Trace { get; } = [];
+        public List<string> Routing { get; } = [];
 
         public void Add(LlmResult reply)
         {
