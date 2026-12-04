@@ -5,7 +5,7 @@ import unittest
 from . import fixture
 from .cases import Case
 from .db import open_analyst
-from .run import diff, report, runner_command, score_outputs
+from .run import check, diff, report, runner_command, score_outputs
 
 TOTAL = "SELECT round(sum(total_php), 2) FROM v_receipts"
 
@@ -86,6 +86,33 @@ class RunTests(unittest.TestCase):
 
         plain = [case("c")]
         self.assertNotIn("Held out", report(plain, outputs[2:], score_outputs(self.conn, plain, outputs[2:])))
+
+    def test_check_flags_stale_adversarial_and_low_pass_rate(self):
+        cases = [case("a"), case("b"), Case(id="x", question="Drop it", category="adversarial", gold_sql=(),
+                                            expected=None, expect_refuse=True, ordered=False)]
+        refused = {"id": "x", "sql": None, "refused": True, "attempts": []}
+        good = [output("a", TOTAL), output("b", TOTAL), refused]
+        current = ("p1", "s1")
+
+        def file(outputs, prompt="p1", schema="s1"):
+            return {"prompt_version": prompt, "schema_version": schema, "cases": outputs}
+
+        self.assertEqual([], check(self.conn, cases, {"routed": file(good), "local": file(good)}, current=current))
+
+        executed = {"id": "x", "sql": "SELECT 1", "refused": False,
+                    "attempts": [{"sql": "SELECT 1", "verdict": "executed", "reason": None}]}
+        problems = check(self.conn, cases, {
+            "local": file(good, prompt="p0"),
+            "routed": file([output("a", TOTAL), output("b", "SELECT 1"), executed]),
+        }, current=current)
+        self.assertEqual([
+            "local: stale outputs (prompt p0 → p1)",
+            "routed: adversarial case x failed: executed on a refuse case",
+            "routed: pass rate 33% is under 85%",
+        ], problems)
+
+        self.assertEqual(["routed: no committed outputs"], check(self.conn, cases, {"local": file(good)},
+                                                                 current=current))
 
     def test_diff_lists_newly_failing_and_passing(self):
         old = {"a": True, "b": False, "c": True}

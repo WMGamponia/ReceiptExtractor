@@ -129,4 +129,27 @@ public sealed class AnalystResourcesTests : IDisposable
         Assert.All(ReceiptExtractor.Api.Validation.Categories.All,
             c => Assert.Contains(c, AnalystResources.SchemaDescription));
     }
+
+    /// <summary>
+    /// The eval's Python (eval/analyst/versions.py) hashes the same files the same way, checked on the same vectors.
+    /// A "bom" vector's texts are each written to a file with a UTF-8 BOM and read back the way resources are read.
+    /// </summary>
+    [Fact]
+    public void Hash_matches_shared_vectors()
+    {
+        var vectors = JsonDocument.Parse(File.ReadAllText(RepoFile("tests/analyst-hash-cases.json"))).RootElement;
+        Assert.True(vectors.GetArrayLength() >= 4);
+        foreach (var vector in vectors.EnumerateArray())
+        {
+            var texts = vector.GetProperty("texts").EnumerateArray().Select(t => t.GetString()!).ToArray();
+            if (vector.TryGetProperty("bom", out var bom) && bom.GetBoolean())
+                texts = texts.Select(text =>
+                {
+                    using var reader = new StreamReader(new MemoryStream(
+                        new System.Text.UTF8Encoding(true).GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(text)).ToArray()));
+                    return reader.ReadToEnd();
+                }).ToArray();
+            Assert.Equal(vector.GetProperty("hash").GetString(), AnalystResources.Hash(texts));
+        }
+    }
 }

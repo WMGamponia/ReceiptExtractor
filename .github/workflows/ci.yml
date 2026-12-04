@@ -42,7 +42,7 @@ jobs:
       - run: npm run build:demo # the static demo site (Cloudflare Pages)
 
   eval:
-    name: Extraction eval (cached model outputs)
+    name: Evals (cached model outputs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -57,6 +57,10 @@ jobs:
       # or if core accuracy is under the 85% target from SCOPE.md. The table goes on the run's summary page.
       - name: Score the committed model outputs
         run: python eval/run_eval.py --offline --only vision --check
+      # AI analyst: fails if the prompts or views changed without re-running the analyst eval (stale outputs), if any
+      # adversarial case fails, or if the routed setup passes under 85% of the cases. No model needed.
+      - name: Score the committed analyst outputs
+        run: python -m eval.analyst.run --offline --check
 
   docker:
     name: Docker image builds

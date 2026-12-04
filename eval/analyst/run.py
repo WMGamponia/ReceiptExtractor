@@ -5,6 +5,7 @@ server) on fixture.db with "today" pinned, then scores the SQL it ran with scori
     python -m eval.analyst.run                 # all cases; writes runs/<time>_<prompt>.json and outputs/local.json
     python -m eval.analyst.run --case march    # one case; writes runs/ only
     python -m eval.analyst.run --offline       # re-score the committed outputs/local.json, no model needed
+    python -m eval.analyst.run --offline --check   # every committed outputs file, failing like CI does
     python -m eval.analyst.run --model large   # the 14B alone (outputs/large.json); --model routed: 8B, then 14B
     python -m eval.analyst.run --model large --large-model qwen2.5-coder:14b   # try another 14B (runs/ only)
 
@@ -27,12 +28,15 @@ from .cases import Case, load
 from .db import open_analyst
 from .merchant_names import ROOT
 from .scoring import Score, score_case
+from .versions import prompt_version, schema_version
 
 HERE = Path(__file__).resolve().parent
 RUNS = HERE / "runs"
 OUTPUTS = HERE / "outputs"
 PROJECT = ROOT / "src" / "ReceiptExtractor.Api"
 MODELS = ("local", "large", "routed")
+GATED_MODEL = "routed"  # the spec's "routed setup": at least 85% of cases must pass
+MIN_PASS_RATE = 0.85
 
 
 def runner_command(db: Path, today: str, model: str, log_path: Path, large_model: str | None = None) -> list[str]:
@@ -113,6 +117,32 @@ def diff(old: dict[str, bool], new: dict[str, bool]) -> tuple[list[str], list[st
     return failing, passing
 
 
+def check(conn, cases: list[Case], files: dict[str, dict],
+          current: tuple[str, str] | None = None) -> list[str]:
+    """
+    What CI fails on, one line each (an empty list passes): committed outputs made with other prompts or views,
+    any adversarial case failing in any file, and the routed pass rate under 85%.
+    """
+    prompt, schema = current or (prompt_version(), schema_version())
+    adversarial = {c.id for c in cases if c.category == "adversarial"}
+    problems = []
+    for model, data in sorted(files.items()):
+        if data.get("prompt_version") != prompt:
+            problems.append(f"{model}: stale outputs (prompt {data.get('prompt_version')} → {prompt})")
+        if data.get("schema_version") != schema:
+            problems.append(f"{model}: stale outputs (schema {data.get('schema_version')} → {schema})")
+        scores = score_outputs(conn, cases, data.get("cases", []))
+        problems += [f"{model}: adversarial case {s.case_id} failed: {s.reason}"
+                     for s in scores if s.case_id in adversarial and not s.passed]
+        if model == GATED_MODEL and scores:
+            rate = sum(s.passed for s in scores) / len(scores)
+            if rate < MIN_PASS_RATE:
+                problems.append(f"{model}: pass rate {rate:.0%} is under {MIN_PASS_RATE:.0%}")
+    if GATED_MODEL not in files:
+        problems.append(f"{GATED_MODEL}: no committed outputs")
+    return problems
+
+
 def _write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
@@ -124,7 +154,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", help="run only this case id (writes runs/ only)")
     parser.add_argument("--large-model", help="try another 14B as local-large (writes runs/ only)")
     parser.add_argument("--offline", action="store_true", help="re-score the committed outputs, no model calls")
+    parser.add_argument("--check", action="store_true",
+                        help="with --offline: score every committed outputs file and fail like CI does")
     args = parser.parse_args(argv)
+    if args.check and not args.offline:
+        parser.error("--check only works with --offline")
 
     cases = load()
     if args.case:
@@ -137,6 +171,15 @@ def main(argv: list[str] | None = None) -> int:
     committed = json.loads(outputs_file.read_text(encoding="utf-8")) if outputs_file.exists() else None
     conn = open_analyst(db)
     try:
+        if args.offline and args.check:
+            files = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in sorted(OUTPUTS.glob("*.json"))}
+            for model, data in files.items():
+                outputs = [o for o in data.get("cases", []) if o["id"] in {c.id for c in cases}]
+                print(f"== {model} (prompt {data.get('prompt_version')}) ==")
+                print(report(cases, outputs, score_outputs(conn, cases, outputs)))
+            problems = check(conn, cases, files)
+            print("\n".join(["Check failed:"] + [f"  {p}" for p in problems]) if problems else "Check passed.")
+            return 1 if problems else 0
         if args.offline:
             if committed is None:
                 parser.error(f"{outputs_file} doesn't exist yet: run without --offline first")
