@@ -32,10 +32,10 @@ public static class AnalystEvalRunner
         if (!DateOnly.TryParseExact(config["AnalystEval:Today"], "yyyy-MM-dd", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var today))
             return Usage("AnalystEval:Today must be a date like 2026-11-18.");
-        if (config["AnalystEval:Model"] is not (null or "local"))
-            return Usage($"AnalystEval:Model '{config["AnalystEval:Model"]}' isn't available yet; only 'local' is.");
+        if (RoutingFor(config["AnalystEval:Model"]) is not { } routing)
+            return Usage($"AnalystEval:Model must be local, large or routed (got '{config["AnalystEval:Model"]}').");
 
-        await using var provider = Build(config, today);
+        await using var provider = Build(config, today, routing);
 
         Console.OutputEncoding = new UTF8Encoding(false);
         Console.InputEncoding = new UTF8Encoding(false);
@@ -44,8 +44,20 @@ public static class AnalystEvalRunner
         return 0;
     }
 
-    /// <summary>The analyst as the eval runs it: today pinned to noon in Manila, no log output, no caches.</summary>
-    public static ServiceProvider Build(IConfiguration config, DateOnly today)
+    /// <summary>The tiers an eval model name means: local (the 8B), large (the 14B) or routed (8B then 14B).</summary>
+    public static string[]? RoutingFor(string? model) => model switch
+    {
+        null or "local" => ["local"],
+        "large" => ["local-large"],
+        "routed" => ["local", "local-large"],
+        _ => null,
+    };
+
+    /// <summary>
+    /// The analyst as the eval runs it: today pinned to noon in Manila, no log output, no caches, and exactly these
+    /// tiers (set in code: config lists merge by index, so a key could only add to appsettings' list).
+    /// </summary>
+    public static ServiceProvider Build(IConfiguration config, DateOnly today, IReadOnlyList<string> routing)
     {
         var services = new ServiceCollection();
         services.AddLogging(); // no providers: stdout is the protocol
@@ -55,7 +67,11 @@ public static class AnalystEvalRunner
         services.AddOllamaExtractor(config);
         services.AddAnalyst(config, Directory.GetCurrentDirectory());
         // Last, so no setting can turn it back on: a cache hit from an earlier run would hide a prompt regression.
-        services.PostConfigure<AnalystOptions>(o => o.Cache.Enabled = false);
+        services.PostConfigure<AnalystOptions>(o =>
+        {
+            o.Cache.Enabled = false;
+            o.Routing = [.. routing];
+        });
         return services.BuildServiceProvider();
     }
 

@@ -116,9 +116,33 @@ public sealed class AnalystEvalRunnerTests : IDisposable
             ["Analyst:Cache:Enabled"] = "true",
         }).Build();
 
-        using var provider = AnalystEvalRunner.Build(config, new DateOnly(2026, 11, 18));
+        using var provider = AnalystEvalRunner.Build(config, new DateOnly(2026, 11, 18), ["local"]);
 
         Assert.False(provider.GetRequiredService<IOptions<AnalystOptions>>().Value.Cache.Enabled);
         Assert.NotNull(provider.GetRequiredService<AnalystService>());
+    }
+
+    [Fact]
+    public void Model_maps_to_routing()
+    {
+        Assert.Equal(["local"], AnalystEvalRunner.RoutingFor("local"));
+        Assert.Equal(["local"], AnalystEvalRunner.RoutingFor(null));
+        Assert.Equal(["local-large"], AnalystEvalRunner.RoutingFor("large"));
+        Assert.Equal(["local", "local-large"], AnalystEvalRunner.RoutingFor("routed"));
+        Assert.Null(AnalystEvalRunner.RoutingFor("cloud"));
+    }
+
+    [Fact]
+    public void Routing_replaces_the_configured_list()
+    {
+        // appsettings' list has two entries; binding Analyst:Routing:0 alone would keep the second.
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Analyst:Routing:0"] = "local", ["Analyst:Routing:1"] = "local-large",
+        }).Build();
+
+        using var provider = AnalystEvalRunner.Build(config, new DateOnly(2026, 11, 18), ["local-large"]);
+
+        Assert.Equal(["local-large"], provider.GetRequiredService<IOptions<AnalystOptions>>().Value.Routing);
     }
 }

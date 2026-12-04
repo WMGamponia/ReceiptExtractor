@@ -5,6 +5,8 @@ server) on fixture.db with "today" pinned, then scores the SQL it ran with scori
     python -m eval.analyst.run                 # all cases; writes runs/<time>_<prompt>.json and outputs/local.json
     python -m eval.analyst.run --case march    # one case; writes runs/ only
     python -m eval.analyst.run --offline       # re-score the committed outputs/local.json, no model needed
+    python -m eval.analyst.run --model large   # the 14B alone (outputs/large.json); --model routed: 8B, then 14B
+    python -m eval.analyst.run --model large --large-model qwen2.5-coder:14b   # try another 14B (runs/ only)
 
 outputs/<model>.json is committed (made-up data only) and re-generated after any prompt change; the run prints which
 cases newly fail or newly pass against the committed file. runs/ is gitignored, and holds the call log (calls.db).
@@ -30,21 +32,25 @@ HERE = Path(__file__).resolve().parent
 RUNS = HERE / "runs"
 OUTPUTS = HERE / "outputs"
 PROJECT = ROOT / "src" / "ReceiptExtractor.Api"
-MODELS = ("local",)
+MODELS = ("local", "large", "routed")
 
 
-def runner_command(db: Path, today: str, model: str, log_path: Path) -> list[str]:
+def runner_command(db: Path, today: str, model: str, log_path: Path, large_model: str | None = None) -> list[str]:
     build = Path(tempfile.gettempdir()) / "receipt-analyst-eval-build"
-    return ["dotnet", "run", "--project", str(PROJECT), "-c", "Release", "--artifacts-path", str(build),
-            "--no-launch-profile", "--",
-            "--AnalystEval:Enabled=true", f"--AnalystEval:Database={db}", f"--AnalystEval:Today={today}",
-            f"--AnalystEval:Model={model}", f"--Analyst:LogPath={log_path}"]
+    command = ["dotnet", "run", "--project", str(PROJECT), "-c", "Release", "--artifacts-path", str(build),
+               "--no-launch-profile", "--",
+               "--AnalystEval:Enabled=true", f"--AnalystEval:Database={db}", f"--AnalystEval:Today={today}",
+               f"--AnalystEval:Model={model}", f"--Analyst:LogPath={log_path}"]
+    if large_model:
+        command.append(f"--Analyst:LocalLarge:Model={large_model}")
+    return command
 
 
-def run_cases(cases: list[Case], db: Path, today: str, model: str, log_path: Path) -> list[dict]:
+def run_cases(cases: list[Case], db: Path, today: str, model: str, log_path: Path,
+              large_model: str | None = None) -> list[dict]:
     """Feeds the questions to the runner and collects one output per case, printing progress as they come."""
     questions = "".join(json.dumps({"id": c.id, "question": c.question}, ensure_ascii=False) + "\n" for c in cases)
-    process = subprocess.Popen(runner_command(db, today, model, log_path), cwd=ROOT, stdin=subprocess.PIPE,
+    process = subprocess.Popen(runner_command(db, today, model, log_path, large_model), cwd=ROOT, stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, text=True, encoding="utf-8")
     process.stdin.write(questions)
     process.stdin.close()
@@ -84,6 +90,8 @@ def report(cases: list[Case], outputs: list[dict], scores: list[Score]) -> str:
         latency = sum(o.get("latency_ms", 0) for o in outputs) / len(outputs)
         cost = sum(float(o.get("cost_usd", 0)) for o in outputs)
         lines.append(f"Average attempts {attempts:.1f}, average latency {latency:,.0f} ms, total cost ${cost:.4f}")
+        tiers = Counter((o.get("model") or "none").split(":", 1)[0] for o in outputs)
+        lines.append("Answered by: " + ", ".join(f"{tier} {n}" for tier, n in tiers.items()))
 
     failures = [s for s in scores if not s.passed]
     if failures:
@@ -108,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", default="local", choices=MODELS)
     parser.add_argument("--case", help="run only this case id (writes runs/ only)")
+    parser.add_argument("--large-model", help="try another 14B as local-large (writes runs/ only)")
     parser.add_argument("--offline", action="store_true", help="re-score the committed outputs, no model calls")
     args = parser.parse_args(argv)
 
@@ -131,15 +140,17 @@ def main(argv: list[str] | None = None) -> int:
 
         today = fixture.PINNED_TODAY.isoformat()
         print(f"Running {len(cases)} case(s) with the {args.model} model...", flush=True)
-        outputs = run_cases(cases, db, today, args.model, RUNS / "calls.db")
+        outputs = run_cases(cases, db, today, args.model, RUNS / "calls.db", args.large_model)
         scores = score_outputs(conn, cases, outputs)
         versions = {k: outputs[0][k] if outputs else None for k in ("prompt_version", "schema_version")}
         record = {"model": args.model, "today": today, **versions, "cases": outputs}
+        if args.large_model:
+            record["large_model"] = args.large_model
 
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         _write_json(RUNS / f"{stamp}_{versions['prompt_version']}.json",
                     {**record, "scores": [vars(s) for s in scores]})
-        if not args.case:
+        if not args.case and not args.large_model:
             _write_json(outputs_file, record)
 
         print(report(cases, outputs, scores))

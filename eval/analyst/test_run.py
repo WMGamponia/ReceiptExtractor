@@ -15,8 +15,8 @@ def case(case_id, category="totals"):
                 expect_refuse=False, ordered=False)
 
 
-def output(case_id, sql, latency=1000, attempts=1):
-    return {"id": case_id, "sql": sql, "refused": False, "failed": False, "attempt_count": attempts,
+def output(case_id, sql, latency=1000, attempts=1, model="local:qwen3-vl:8b-instruct"):
+    return {"id": case_id, "sql": sql, "refused": False, "failed": False, "attempt_count": attempts, "model": model,
             "latency_ms": latency, "cost_usd": 0,
             "attempts": [{"sql": sql, "verdict": "executed", "reason": None}] if sql else []}
 
@@ -58,6 +58,24 @@ class RunTests(unittest.TestCase):
         self.assertIn("b: result differs", text)
         self.assertIn("2,000 ms", text)
         self.assertIn("1.5", text)
+
+    def test_runner_command_passes_large_model(self):
+        cmd = runner_command(fixture.DEFAULT_PATH, "2026-11-18", "large", fixture.HERE / "runs" / "calls.db",
+                             large_model="qwen2.5-coder:14b")
+
+        self.assertIn("--AnalystEval:Model=large", cmd)
+        self.assertIn("--Analyst:LocalLarge:Model=qwen2.5-coder:14b", cmd)
+        self.assertFalse(any("LocalLarge" in c for c in runner_command(
+            fixture.DEFAULT_PATH, "2026-11-18", "large", fixture.HERE / "runs" / "calls.db")))
+
+    def test_report_counts_answers_per_tier(self):
+        cases = [case("a"), case("b"), case("c")]
+        outputs = [output("a", TOTAL, model="local:a"), output("b", TOTAL, model="local:a"),
+                   output("c", TOTAL, model="local-large:b")]
+
+        text = report(cases, outputs, score_outputs(self.conn, cases, outputs))
+
+        self.assertIn("Answered by: local 2, local-large 1", text)
 
     def test_diff_lists_newly_failing_and_passing(self):
         old = {"a": True, "b": False, "c": True}
