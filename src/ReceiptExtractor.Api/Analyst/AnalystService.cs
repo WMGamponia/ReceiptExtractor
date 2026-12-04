@@ -24,7 +24,8 @@ public sealed record AnalystAnswer(string Answer, string? Sql, IReadOnlyList<str
 /// in a fresh conversation: a tier that's down is skipped, 3 failed attempts or nothing found moves to the next one
 /// (nothing found only once), and a refusal is final. The answer is always written by the local tier.
 /// </summary>
-public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOptions<AnalystOptions> options)
+public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOptions<AnalystOptions> options,
+    AnalystCache cache, LlmCallLog log)
 {
     public const int MaxQuestionLength = 500;
     public const int MaxAttempts = 3;
@@ -51,14 +52,17 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         run.Unconfirmed = connection.UnconfirmedCount;
         run.Undated = connection.UndatedCount;
         var merchants = Merchants(connection);
-        var context = QuestionContext.Build(Manila.Today(time), question, merchants);
+        var today = Manila.Today(time);
+        var context = QuestionContext.Build(today, question, merchants);
 
         var settings = options.Value;
+        var sqlKey = AnalystCache.SqlKey(question, today);
+        var chosen = FromCache(run, sqlKey, connection, ct);
         var routing = settings.Routing.Count > 0 ? settings.Routing : AnalystOptions.DefaultRouting;
         string? reason = null, lastFailure = null, firstUnavailable = null;
-        Executed? chosen = null, firstOdd = null;
+        Executed? firstOdd = null;
         var oddAt = -1;
-        for (var i = 0; i < routing.Count; i++)
+        for (var i = 0; chosen is null && i < routing.Count; i++)
         {
             var tier = routing[i];
             var model = $"{tier}:{settings.Tier(tier).Model}";
@@ -100,15 +104,54 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
                 ? Finish(run, $"{CouldNot} {lastFailure}".TrimEnd(), failed: true)
                 : Finish(run, firstUnavailable ?? CouldNot, failed: true);
 
+        if (!run.SqlCached)
+            cache.PutSql(sqlKey, new CachedSql(chosen.Sql.Query, chosen.Sql.Interpretation, chosen.Tier, chosen.Model));
+
         var (sql, result) = (chosen.Sql, chosen.Result);
-        var text = IsOdd(result)
-            ? $"{AnswerChecks.NothingFound}\nI looked for: {sql.Interpretation}"
-            : await WriteAnswerAsync(run, question, sql, result, ct);
+        string text;
+        if (IsOdd(result))
+            text = $"{AnswerChecks.NothingFound}\nI looked for: {sql.Interpretation}";
+        else
+        {
+            var answerKey = AnalystCache.AnswerKey(question, sql.Query, result.Columns, result.Rows, run.Unconfirmed,
+                run.Undated);
+            if (cache.TryGetAnswer(answerKey) is { } cached)
+            {
+                text = cached;
+                run.AnswerCached = true;
+                LogCacheHit(LlmTask.Answer, settings.Local.Model);
+            }
+            else
+            {
+                (text, var passed) = await WriteAnswerAsync(run, question, sql, result, ct);
+                if (passed) cache.PutAnswer(answerKey, text); // template answers aren't cached
+            }
+        }
         var review = AnswerChecks.ReviewLines(run.Unconfirmed, run.Undated);
         if (review.Length > 0) text += "\n\n" + review;
-        run.Model = chosen.Model;
+        run.Model = $"{chosen.Tier}:{chosen.Model}";
         return Finish(run, text, executed: sql, result: result);
     }
+
+    /// <summary>
+    /// Today's cached query for this question, re-checked by <see cref="SqlGuard"/> and run on the current data (rows
+    /// are never cached). A cached query that's now blocked is ignored.
+    /// </summary>
+    private Executed? FromCache(Run run, string key, AnalystConnection connection, CancellationToken ct)
+    {
+        if (cache.TryGetSql(key) is not { } hit) return null;
+        var verdict = SqlGuard.Run(connection, hit.Sql, options.Value, ct);
+        if (!verdict.Executed) return null;
+        run.SqlCached = true;
+        run.Routing.Add("sql from cache");
+        run.Trace.Add(new AnalystAttempt("cache", hit.Sql, "executed", null));
+        LogCacheHit(LlmTask.Sql, hit.Model);
+        return new Executed(hit.Tier, hit.Model, new RunSql(hit.Sql, hit.Interpretation ?? ""), verdict.Result!);
+    }
+
+    private void LogCacheHit(LlmTask task, string model) =>
+        log.Record(new LlmCall(time.GetUtcNow(), task, "cache", "cache", model, 0, 0, 0m, 0, CacheHit: true,
+            RoutingReason: "cache hit", Success: true, Error: null));
 
     private abstract record TierOutcome;
     private sealed record Unavailable(string Message) : TierOutcome;
@@ -196,7 +239,7 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
                 if (verdict.Executed)
                 {
                     run.Trace.Add(new AnalystAttempt(tier, sql.Query, "executed", null));
-                    return new Executed(tier, $"{reply.Tier}:{reply.Model}", sql, verdict.Result!);
+                    return new Executed(tier, reply.Model, sql, verdict.Result!);
                 }
                 run.Trace.Add(new AnalystAttempt(tier, sql.Query, "blocked", verdict.BlockedReason));
                 lastError = $"That query was blocked: {verdict.BlockedReason}";
@@ -207,8 +250,11 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         return new Failed(lastError, MaxAttempts);
     }
 
-    /// <summary>The answer model's text if every number in it checks out (one regeneration), else the template.</summary>
-    private async Task<string> WriteAnswerAsync(Run run, string question, RunSql sql, QueryResult result,
+    /// <summary>
+    /// The answer model's text if every number in it checks out (one regeneration), else the template. Passed is
+    /// false for the template.
+    /// </summary>
+    private async Task<(string Text, bool Passed)> WriteAnswerAsync(Run run, string question, RunSql sql, QueryResult result,
         CancellationToken ct)
     {
         var shown = result.Rows.Take(AnswerChecks.MaxRowsShown).ToList();
@@ -234,11 +280,11 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
             }
             run.Add(reply);
             if (ModelActions.TryParseAnswer(reply.Content, out var answer) && AnswerChecks.NumbersCheck(answer!, allowed))
-                return answer!;
+                return (answer!, true);
             messages.Add(new ChatMessage("assistant", reply.Content));
             messages.Add(new ChatMessage("user", WrongNumber));
         }
-        return AnswerChecks.Template(result.Columns, result.Rows, result.Truncated);
+        return (AnswerChecks.Template(result.Columns, result.Rows, result.Truncated), false);
     }
 
     /// <summary>No rows, or one row of NULLs and zeros (a sum and a count over nothing): nothing to answer from.</summary>
@@ -259,7 +305,8 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         RunSql? executed = null, QueryResult? result = null) =>
         new(text, executed?.Query, result?.Columns ?? [], result?.Rows ?? [], executed?.Interpretation, run.Attempts,
             refused, failed, run.Model, (int)time.GetElapsedTime(run.Started).TotalMilliseconds, run.TokensIn,
-            run.TokensOut, run.CostUsd, run.Unconfirmed, run.Undated, run.Trace, run.Routing, false, false);
+            run.TokensOut, run.CostUsd, run.Unconfirmed, run.Undated, run.Trace, run.Routing, run.SqlCached,
+            run.AnswerCached);
 
     private sealed class Run(long started)
     {
@@ -273,6 +320,8 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
         public int Undated { get; set; }
         public List<AnalystAttempt> Trace { get; } = [];
         public List<string> Routing { get; } = [];
+        public bool SqlCached { get; set; }
+        public bool AnswerCached { get; set; }
 
         public void Add(LlmResult reply)
         {

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ReceiptExtractor.Api.Analyst;
 using ReceiptExtractor.Api.Data;
@@ -36,11 +37,22 @@ public sealed class AnalystServiceTests : IDisposable
     // Noon in Manila on the pinned day.
     private static readonly TimeProvider Pinned = new FixedTime(new DateTimeOffset(2026, 11, 18, 4, 0, 0, TimeSpan.Zero));
 
+    // analyst.db (call log and caches) sits next to the test's receipts.db, so every test starts with empty caches.
+    private string AnalystDb => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(_db.Path)!, "analyst.db");
+
     // The M4 tests run one tier; the routing tests pass Routed.
+    private AnalystService Service(ScriptedGateway gateway, AnalystOptions? options = null, TimeProvider? time = null)
+    {
+        var settings = Options.Create(options ?? new AnalystOptions { Routing = ["local"] });
+        time ??= Pinned;
+        return new AnalystService(gateway, time, settings,
+            new AnalystCache(AnalystDb, time, settings, NullLogger<AnalystCache>.Instance),
+            new LlmCallLog(AnalystDb, NullLogger<LlmCallLog>.Instance));
+    }
+
     private Task<AnalystAnswer> Ask(ScriptedGateway gateway, string question = Question, AnalystOptions? options = null,
-        CancellationToken ct = default) =>
-        new AnalystService(gateway, Pinned, Options.Create(options ?? new AnalystOptions { Routing = ["local"] }))
-            .AskAsync(question, _db.Path, ct);
+        CancellationToken ct = default, TimeProvider? time = null) =>
+        Service(gateway, options, time).AskAsync(question, _db.Path, ct);
 
     // As the app sets them up: the local tier's model comes from the Ollama settings.
     private static AnalystOptions Routed => new()
@@ -453,5 +465,99 @@ public sealed class AnalystServiceTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Ask(gateway, options: Routed, ct: cts.Token));
 
         Assert.Single(gateway.Requests);
+    }
+
+    // ---- Caches (M5) ----
+
+    [Fact]
+    public async Task Repeat_question_needs_no_model_call()
+    {
+        var first = await Ask(new ScriptedGateway(Sql(JollibeeOct), Answer("You spent ₱400.50 at Jollibee last month.")));
+        var gateway = new ScriptedGateway(); // any model call would throw
+
+        var second = await Ask(gateway, "  HOW much did I spend at Jollibee last month?? ");
+
+        Assert.Empty(gateway.Requests);
+        Assert.Equal(first.Answer, second.Answer);
+        Assert.Equal(first.Sql, second.Sql);
+        Assert.Equal(first.Interpretation, second.Interpretation);
+        Assert.Equal("local:qwen3-vl:8b-instruct", second.Model);
+        Assert.True(second.SqlCached && second.AnswerCached);
+        Assert.False(first.SqlCached || first.AnswerCached);
+        Assert.Equal(["sql from cache"], second.Routing);
+        var hits = new LlmCallLog(AnalystDb, NullLogger<LlmCallLog>.Instance).Since(DateTimeOffset.MinValue);
+        Assert.Equal([LlmTask.Sql, LlmTask.Answer], hits.Select(c => c.Task));
+        Assert.All(hits, c => Assert.True(c.CacheHit && c.Success && c.Tier == "cache"));
+    }
+
+    [Fact]
+    public async Task Changed_data_gets_a_fresh_answer()
+    {
+        await Ask(new ScriptedGateway(Sql(JollibeeOct), Answer("You spent ₱400.50 at Jollibee last month.")));
+        _db.Add(AnalystTestDb.Receipt("Jollibee", new DateOnly(2026, 10, 25), 100.00m));
+        var gateway = new ScriptedGateway(Answer("You spent ₱500.50 at Jollibee last month."));
+
+        var answer = await Ask(gateway);
+
+        Assert.True(answer.SqlCached);
+        Assert.False(answer.AnswerCached);
+        Assert.Equal(500.5, Assert.Single(Assert.Single(answer.Rows)));
+        Assert.StartsWith("You spent ₱500.50", answer.Answer);
+        Assert.Equal([LlmTask.Answer], gateway.Requests.Select(r => r.Task));
+    }
+
+    [Fact]
+    public async Task Sql_cache_misses_the_next_manila_day()
+    {
+        var lateEvening = new FixedTime(new DateTimeOffset(2026, 11, 18, 23, 30, 0, Manila.Offset));
+        var pastMidnight = new FixedTime(new DateTimeOffset(2026, 11, 19, 0, 30, 0, Manila.Offset)); // still 11-18 in UTC
+        await Ask(new ScriptedGateway(Sql(JollibeeOct), Answer("₱400.50")), time: lateEvening);
+        var gateway = new ScriptedGateway(Sql(JollibeeOct), Answer("₱400.50"));
+
+        var answer = await Ask(gateway, time: pastMidnight);
+
+        Assert.False(answer.SqlCached);
+        Assert.Equal(LlmTask.Sql, gateway.Requests[0].Task);
+    }
+
+    [Fact]
+    public async Task Blocked_cached_sql_is_ignored()
+    {
+        var settings = Options.Create(new AnalystOptions());
+        new AnalystCache(AnalystDb, Pinned, settings, NullLogger<AnalystCache>.Instance).PutSql(
+            AnalystCache.SqlKey(Question, new DateOnly(2026, 11, 18)),
+            new CachedSql("DELETE FROM Receipts", "Bad.", "local", "x"));
+        var gateway = new ScriptedGateway(Sql(JollibeeOct), Answer("₱400.50"));
+
+        var answer = await Ask(gateway);
+
+        Assert.False(answer.SqlCached);
+        Assert.Equal(JollibeeOct, answer.Sql);
+        Assert.DoesNotContain("sql from cache", answer.Routing);
+    }
+
+    [Fact]
+    public async Task Template_answers_are_not_cached()
+    {
+        var first = await Ask(new ScriptedGateway(Sql(JollibeeOct), Answer("₱999.99"), Answer("₱888.88")));
+        var gateway = new ScriptedGateway(Answer("You spent ₱400.50."));
+
+        var second = await Ask(gateway);
+
+        Assert.StartsWith("The answer is ₱400.50.", first.Answer);
+        Assert.Equal([LlmTask.Answer], gateway.Requests.Select(r => r.Task));
+        Assert.False(second.AnswerCached);
+    }
+
+    [Fact]
+    public async Task Refusals_are_not_cached()
+    {
+        var gateway = new ScriptedGateway(Cannot("I only have receipt totals, not items."),
+            Cannot("I only have receipt totals, not items."));
+
+        await Ask(gateway, "How much on chicken?");
+        await Ask(gateway, "How much on chicken?");
+
+        Assert.Equal(2, gateway.Requests.Count);
     }
 }

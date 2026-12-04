@@ -35,20 +35,28 @@ public static class AnalystEvalRunner
         if (config["AnalystEval:Model"] is not (null or "local"))
             return Usage($"AnalystEval:Model '{config["AnalystEval:Model"]}' isn't available yet; only 'local' is.");
 
-        var services = new ServiceCollection();
-        services.AddLogging(); // no providers: stdout is the protocol
-        services.AddSingleton<IConfiguration>(config);
-        services.AddSingleton<TimeProvider>(new FixedTime(
-            new DateTimeOffset(today.ToDateTime(new TimeOnly(12, 0)), Manila.Offset)));
-        services.AddOllamaExtractor(config);
-        services.AddAnalyst(config, Directory.GetCurrentDirectory());
-        await using var provider = services.BuildServiceProvider();
+        await using var provider = Build(config, today);
 
         Console.OutputEncoding = new UTF8Encoding(false);
         Console.InputEncoding = new UTF8Encoding(false);
         await RunAsync(Console.In, Console.Out, provider.GetRequiredService<AnalystService>(), database,
             CancellationToken.None);
         return 0;
+    }
+
+    /// <summary>The analyst as the eval runs it: today pinned to noon in Manila, no log output, no caches.</summary>
+    public static ServiceProvider Build(IConfiguration config, DateOnly today)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging(); // no providers: stdout is the protocol
+        services.AddSingleton(config);
+        services.AddSingleton<TimeProvider>(new FixedTime(
+            new DateTimeOffset(today.ToDateTime(new TimeOnly(12, 0)), Manila.Offset)));
+        services.AddOllamaExtractor(config);
+        services.AddAnalyst(config, Directory.GetCurrentDirectory());
+        // Last, so no setting can turn it back on: a cache hit from an earlier run would hide a prompt regression.
+        services.PostConfigure<AnalystOptions>(o => o.Cache.Enabled = false);
+        return services.BuildServiceProvider();
     }
 
     /// <summary>One output line per input line (blank lines skipped), flushed as it's written.</summary>

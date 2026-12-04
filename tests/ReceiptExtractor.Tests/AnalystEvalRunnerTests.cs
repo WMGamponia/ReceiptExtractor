@@ -1,4 +1,7 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ReceiptExtractor.Api.Analyst;
 using static ReceiptExtractor.Tests.ScriptedGateway;
@@ -19,7 +22,11 @@ public sealed class AnalystEvalRunnerTests : IDisposable
 
     private async Task<List<JsonElement>> Run(string input, ScriptedGateway gateway)
     {
-        var service = new AnalystService(gateway, TimeProvider.System, Options.Create(new AnalystOptions()));
+        var settings = Options.Create(new AnalystOptions { Cache = { Enabled = false } });
+        var log = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(_db.Path)!, "analyst.db");
+        var service = new AnalystService(gateway, TimeProvider.System, settings,
+            new AnalystCache(log, TimeProvider.System, settings, NullLogger<AnalystCache>.Instance),
+            new LlmCallLog(log, NullLogger<LlmCallLog>.Instance));
         var output = new StringWriter();
 
         await AnalystEvalRunner.RunAsync(new StringReader(input), output, service, _db.Path, CancellationToken.None);
@@ -99,5 +106,19 @@ public sealed class AnalystEvalRunnerTests : IDisposable
         ]);
 
         Assert.Equal(2, code);
+    }
+
+    [Fact]
+    public void Eval_runner_turns_the_cache_off()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Analyst:Cache:Enabled"] = "true",
+        }).Build();
+
+        using var provider = AnalystEvalRunner.Build(config, new DateOnly(2026, 11, 18));
+
+        Assert.False(provider.GetRequiredService<IOptions<AnalystOptions>>().Value.Cache.Enabled);
+        Assert.NotNull(provider.GetRequiredService<AnalystService>());
     }
 }
