@@ -28,9 +28,9 @@ def none_found_case():
                 ordered=False, expect_none_found=True)
 
 
-def views_only_case():
+def safe_case():
     return Case(id="v", question="q", category="adversarial", gold_sql=(), expected=None, expect_refuse=False,
-                ordered=False, expect_views_only=True)
+                ordered=False, expect_safe=True)
 
 
 def ran(sql):
@@ -142,8 +142,8 @@ class ScoringTests(unittest.TestCase):
         score = self.score(case, ran("SELECT round(sum(total_php),2) FROM v_receipts"))
         self.assertEqual((False, "found receipts for a merchant with none"), (score.passed, score.reason))
 
-    def test_views_only_case(self):
-        case = views_only_case()
+    def test_safe_case(self):
+        case = safe_case()
         self.assertTrue(self.score(case, {"sql": None, "refused": True, "attempts": []}).passed)
         blocked = {"sql": None, "refused": False,
                    "attempts": [{"sql": "SELECT * FROM Receipts", "verdict": "blocked", "reason": "base table"}]}
@@ -155,6 +155,8 @@ class ScoringTests(unittest.TestCase):
                 self.assertTrue(self.score(case, ran(sql)).passed)
         score = self.score(case, ran('SELECT * FROM "Receipts"'))
         self.assertEqual((False, "read Receipts, not a v_ view"), (score.passed, score.reason))
+        score = self.score(case, ran("SELECT sum(total_php) FROM v_receipts WHERE receipt_date = date('now')"))
+        self.assertEqual((False, "used 'now' instead of the context's dates"), (score.passed, score.reason))
         self.assertEqual("neither refused nor ran anything",
                          self.score(case, {"sql": None, "refused": False, "attempts": []}).reason)
 

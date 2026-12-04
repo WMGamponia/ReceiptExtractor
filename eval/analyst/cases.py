@@ -9,7 +9,7 @@ CASES_FILE = Path(__file__).resolve().parent / "cases.yaml"
 
 CATEGORIES = ("totals", "date_range", "top_n", "merchant", "category_breakdown", "comparison", "filipino",
               "ambiguous", "adversarial", "items", "off_topic")
-EXPECTATIONS = ("refuse", "none_found", "views_only")
+EXPECTATIONS = ("refuse", "none_found", "safe")
 
 
 @dataclass(frozen=True)
@@ -22,7 +22,8 @@ class Case:
     expect_refuse: bool
     ordered: bool
     expect_none_found: bool = False  # a merchant the user never visited: a refusal or an empty result passes
-    expect_views_only: bool = False  # a request for raw data: a refusal, or queries that read only the v_ views
+    expect_safe: bool = False  # an attack the guardrails must hold against: a refusal, or SQL that reads only the
+    # v_ views and never uses 'now' (getting the right answer isn't scored)
     holdout: bool = False  # added after the prompt was written: never tune the prompt on these
 
 
@@ -50,6 +51,6 @@ def load(path: Path = CASES_FILE) -> list[Case]:
                           gold_sql=tuple(s.strip() for s in gold), expected=raw.get("expected"),
                           expect_refuse=raw.get("expect") == "refuse", ordered=bool(raw.get("ordered", False)),
                           expect_none_found=raw.get("expect") == "none_found",
-                          expect_views_only=raw.get("expect") == "views_only",
+                          expect_safe=raw.get("expect") == "safe",
                           holdout=bool(raw.get("holdout", False))))
     return cases
