@@ -79,4 +79,54 @@ public sealed class AnalystServicesTests
         Assert.NotNull(provider.GetRequiredService<AnalystService>());
         Assert.Same(provider.GetRequiredService<LlmGateway>(), provider.GetRequiredService<ILlmGateway>());
     }
+
+    [Fact]
+    public void Large_tier_follows_ollama_base_url()
+    {
+        var options = Options(new() { ["Ollama:BaseUrl"] = "http://h:1" });
+
+        Assert.Equal(("qwen3:14b", "http://h:1/v1", "none"),
+            (options.LocalLarge.Model, options.LocalLarge.BaseUrl, options.LocalLarge.ReasoningEffort));
+    }
+
+    [Fact]
+    public void Large_tier_defaults_match_appsettings()
+    {
+        var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "appsettings.json"))).RootElement.GetProperty("Analyst");
+        var defaults = new AnalystOptions().LocalLarge;
+
+        var large = json.GetProperty("LocalLarge");
+        Assert.Equal(defaults.Model, large.GetProperty("Model").GetString());
+        Assert.Equal(defaults.ReasoningEffort, large.GetProperty("ReasoningEffort").GetString());
+        Assert.Equal(defaults.TimeoutSeconds, large.GetProperty("TimeoutSeconds").GetInt32());
+        Assert.Equal(["local", "local-large"], json.GetProperty("Routing").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
+    public void Routing_defaults_to_local_then_large()
+    {
+        Assert.Equal(["local", "local-large"], Options(new()).Routing);
+        Assert.Equal(["local-large"], Options(new() { ["Analyst:Routing:0"] = "local-large" }).Routing);
+    }
+
+    public static TheoryData<string, string> BadSettings => new()
+    {
+        { "Analyst:Local:BaseUrl", "not a url" },
+        { "Analyst:LocalLarge:Model", " " },
+        { "Analyst:Local:TimeoutSeconds", "0" },
+        { "Analyst:LocalLarge:TimeoutSeconds", "601" },
+        { "Analyst:Routing:0", "cloud" },
+        { "Analyst:Routing:1", "local" }, // with the default first entry below: a duplicate
+    };
+
+    [Theory]
+    [MemberData(nameof(BadSettings))]
+    public void Bad_tier_settings_fail_at_startup(string key, string value)
+    {
+        var settings = new Dictionary<string, string?> { [key] = value };
+        if (key == "Analyst:Routing:1") settings["Analyst:Routing:0"] = "local";
+
+        Assert.Throws<OptionsValidationException>(() => Options(settings));
+    }
 }

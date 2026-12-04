@@ -18,9 +18,14 @@ public static class AnalystServices
         services.AddOptions<AnalystOptions>().PostConfigure<IOptions<OllamaOptions>>((o, ollama) =>
         {
             if (string.IsNullOrWhiteSpace(o.Local.Model)) o.Local.Model = ollama.Value.Model;
-            if (string.IsNullOrWhiteSpace(o.Local.BaseUrl)) o.Local.BaseUrl = ollama.Value.BaseUrl.TrimEnd('/') + "/v1";
+            var ollamaV1 = ollama.Value.BaseUrl.TrimEnd('/') + "/v1";
+            if (string.IsNullOrWhiteSpace(o.Local.BaseUrl)) o.Local.BaseUrl = ollamaV1;
+            if (string.IsNullOrWhiteSpace(o.LocalLarge.BaseUrl)) o.LocalLarge.BaseUrl = ollamaV1;
+            if (o.Routing.Count == 0) o.Routing.AddRange(["local", "local-large"]);
             o.LogPath = DesktopMode.InDataRoot(dataRoot, o.LogPath);
         });
+        services.AddSingleton<IValidateOptions<AnalystOptions>, AnalystOptionsValidator>();
+        services.AddOptions<AnalystOptions>().ValidateOnStart();
 
         // Each tier sets its own timeout (the first call also loads the model), so the client has none.
         services.AddHttpClient("analyst", http => http.Timeout = Timeout.InfiniteTimeSpan);
@@ -33,4 +38,11 @@ public static class AnalystServices
         services.AddSingleton<AnalystService>();
         return services;
     }
+}
+
+/// <summary>Bad tier or routing settings fail when the options are first read, with the reason.</summary>
+internal sealed class AnalystOptionsValidator : IValidateOptions<AnalystOptions>
+{
+    public ValidateOptionsResult Validate(string? name, AnalystOptions options) =>
+        options.Problem() is { } problem ? ValidateOptionsResult.Fail(problem) : ValidateOptionsResult.Success;
 }

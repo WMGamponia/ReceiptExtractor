@@ -3,15 +3,16 @@ using Microsoft.Extensions.Options;
 
 namespace ReceiptExtractor.Api.Analyst;
 
+/// <summary>One model call. <paramref name="RoutingReason"/> says why this tier is being tried (logged, no text).</summary>
 public sealed record LlmRequest(LlmTask Task, IReadOnlyList<ChatMessage> Messages, JsonElement? Schema = null,
-    string Tier = "local");
+    string Tier = "local", string? RoutingReason = null);
 
 public sealed record LlmResult(string Content, string Tier, string Provider, string Model, int TokensIn, int TokensOut,
     decimal CostUsd, int LatencyMs);
 
 /// <summary>
 /// Every analyst model call goes through here: picks the tier's endpoint, prices the call and logs it (success or
-/// failure) to the call log. M3 has only the "local" tier; M5 adds local-large, cloud and fallback.
+/// failure) to the call log with its routing reason. Which tier to call is AnalystService's decision.
 /// </summary>
 public sealed class LlmGateway(ChatCompletionClient client, LlmCallLog log, IOptions<AnalystOptions> options,
     TimeProvider time) : ILlmGateway
@@ -19,10 +20,8 @@ public sealed class LlmGateway(ChatCompletionClient client, LlmCallLog log, IOpt
     public async Task<LlmResult> CompleteAsync(LlmRequest request, CancellationToken ct)
     {
         var settings = options.Value;
-        var tier = request.Tier == "local"
-            ? settings.Local
-            : throw new ArgumentException($"Unknown model tier '{request.Tier}'.", nameof(request));
-        const string provider = "local";
+        var tier = settings.Tier(request.Tier);
+        var provider = tier.Provider;
 
         var started = time.GetTimestamp();
         var at = time.GetUtcNow();
@@ -32,7 +31,7 @@ public sealed class LlmGateway(ChatCompletionClient client, LlmCallLog log, IOpt
             var latency = Elapsed(started);
             var cost = Cost(settings, tier.Model, completion.TokensIn, completion.TokensOut);
             log.Record(new LlmCall(at, request.Task, request.Tier, provider, tier.Model, completion.TokensIn,
-                completion.TokensOut, cost, latency, CacheHit: false, RoutingReason: null, Success: true, Error: null));
+                completion.TokensOut, cost, latency, CacheHit: false, RoutingReason: request.RoutingReason, Success: true, Error: null));
             return new LlmResult(completion.Content, request.Tier, provider, tier.Model, completion.TokensIn,
                 completion.TokensOut, cost, latency);
         }
@@ -49,7 +48,7 @@ public sealed class LlmGateway(ChatCompletionClient client, LlmCallLog log, IOpt
                 _ => e.GetType().Name,
             };
             log.Record(new LlmCall(at, request.Task, request.Tier, provider, tier.Model, 0, 0, 0m, Elapsed(started),
-                CacheHit: false, RoutingReason: null, Success: false, Error: error));
+                CacheHit: false, RoutingReason: request.RoutingReason, Success: false, Error: error));
             throw;
         }
     }

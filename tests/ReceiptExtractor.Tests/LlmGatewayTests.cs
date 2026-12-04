@@ -140,6 +140,37 @@ public sealed class LlmGatewayTests : IDisposable
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), watch.Elapsed.ToString());
     }
 
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Body = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"choices":[{"message":{"content":"ok"}}]}""", Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
+    [Fact]
+    public async Task Large_tier_uses_its_own_model_and_logs_the_reason()
+    {
+        var handler = new RecordingHandler();
+        var (gateway, log) = Create(handler, configure: o => o.LocalLarge.BaseUrl = "http://ollama:11434/v1");
+
+        var result = await gateway.CompleteAsync(
+            Ask(tier: "local-large") with { RoutingReason = "escalated: 3 failed attempts" }, CancellationToken.None);
+
+        var body = JsonDocument.Parse(handler.Body!).RootElement;
+        Assert.Equal("qwen3:14b", body.GetProperty("model").GetString());
+        Assert.Equal("none", body.GetProperty("reasoning_effort").GetString());
+        Assert.Equal(("local-large", "qwen3:14b"), (result.Tier, result.Model));
+        var call = Assert.Single(log.Since(DateTimeOffset.MinValue));
+        Assert.Equal(("local-large", "escalated: 3 failed attempts"), (call.Tier, call.RoutingReason));
+    }
+
     [Fact]
     public async Task Unknown_tier_is_rejected()
     {
