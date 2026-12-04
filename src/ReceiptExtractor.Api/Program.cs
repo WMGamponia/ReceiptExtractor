@@ -11,6 +11,13 @@ using ReceiptExtractor.Api.LiveDemo;
 using ReceiptExtractor.Api.Seeding;
 using ReceiptExtractor.Api.Summaries;
 
+// python -m eval.analyst.run: the analyst on stdin/stdout JSON lines, no web server (Analyst/AnalystEvalRunner.cs).
+if (AnalystEvalRunner.IsRequested(args))
+{
+    Environment.ExitCode = await AnalystEvalRunner.MainAsync(args);
+    return;
+}
+
 // scripts/live-demo.ps1: a separate, storage-free app that only reads photos for the demo site (LiveDemo/).
 if (LiveDemoApp.IsRequested(args))
 {
