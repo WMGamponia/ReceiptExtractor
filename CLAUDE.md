@@ -58,6 +58,11 @@ lists merge by index; `local` 8B, then `local-large` 14B, default
   Eval: `python -m eval.analyst.run [--model local|large|routed]` (needs Ollama; caches off) drives the API's
   `--AnalystEval:Enabled=true` mode and writes `eval/analyst/outputs/<model>.json`, which is committed: re-run them
   after any prompt change, commit them and report the diff they print (`--offline` re-scores without a model).
+  `--judge` (or `python -m eval.analyst.judge`) adds the faithfulness judge: a separate pass on `qwen3:14b`
+  (`Analyst:Judge` tier, `prompts/judge.md`, eval only). The Python hashes (`eval/analyst/versions.py`) match
+  `AnalystResources.Hash` via the shared vectors in `tests/analyst-hash-cases.json`. CI runs `--offline --check`:
+  stale outputs, any failing adversarial case or routed under 85% fail it. Don't tune the prompts on held-out cases;
+  new cases go in as `holdout: true`.
 - Packaged exe: `publish.cmd` builds web/dist into the API's wwwroot, then a self-contained single-file
   win-x64 publish. Non-Development runs use a `data` folder next to the exe and port 5080 (`Hosting/DesktopMode.cs`).
 - Docker: `Dockerfile` (same app, Linux) + `docker-compose.yml` (app only; `--profile ai` adds Ollama + `ollama-pull`).
