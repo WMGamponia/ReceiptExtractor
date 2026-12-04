@@ -16,8 +16,22 @@ public static class AnalystResources
     /// <summary>Changes whenever views.sql or prompts/schema.md changes (line endings ignored).</summary>
     public static string SchemaVersion => Hash(ViewsSql, SchemaDescription);
 
+    public static string SystemPrompt => SystemText.Value;
+    public static string AnswerPrompt => AnswerText.Value;
+
+    /// <summary>Changes whenever any prompts/*.md changes, or one is added (hashed in ordinal file-name order).</summary>
+    public static string PromptVersion => Prompts.Value;
+
     private static readonly Lazy<string> Views = new(() => Read("analyst/views.sql"));
     private static readonly Lazy<string> Schema = new(() => Read("prompts/schema.md"));
+    private static readonly Lazy<string> SystemText = new(() => Read("prompts/system.md"));
+    private static readonly Lazy<string> AnswerText = new(() => Read("prompts/answer.md"));
+    private static readonly Lazy<string> Prompts = new(() => Hash(Assembly.GetExecutingAssembly()
+        .GetManifestResourceNames()
+        .Where(n => n.StartsWith("prompts/", StringComparison.Ordinal) && n.EndsWith(".md", StringComparison.Ordinal))
+        .Order(StringComparer.Ordinal)
+        .Select(Read)
+        .ToArray()));
 
     public static string Read(string logicalName)
     {

@@ -65,6 +65,26 @@ public sealed class AnalystResourcesTests : IDisposable
     }
 
     [Fact]
+    public void Prompts_are_embedded()
+    {
+        Assert.All(["run_sql", "find_merchant", "cannot_answer"],
+            a => Assert.Contains(a, AnalystResources.SystemPrompt));
+        Assert.Contains("\"answer\"", AnalystResources.AnswerPrompt);
+    }
+
+    [Fact]
+    public void Prompt_version_covers_every_prompt()
+    {
+        var files = Directory.GetFiles(RepoFile("prompts"), "*.md")
+            .OrderBy(Path.GetFileName, StringComparer.Ordinal)
+            .Select(File.ReadAllText)
+            .ToArray();
+
+        Assert.True(files.Length >= 3);
+        Assert.Equal(AnalystResources.Hash(files), AnalystResources.PromptVersion);
+    }
+
+    [Fact]
     public void Schema_description_lists_every_view_column()
     {
         var described = DescribedColumns();
@@ -89,9 +109,10 @@ public sealed class AnalystResourcesTests : IDisposable
     }
 
     [Fact]
-    public void Schema_description_uses_no_dataset_merchants()
+    public void Prompts_use_no_dataset_merchants()
     {
-        var description = AnalystResources.SchemaDescription;
+        var description = string.Join("\n", AnalystResources.SchemaDescription, AnalystResources.SystemPrompt,
+            AnalystResources.AnswerPrompt);
         var merchants = Directory.GetFiles(RepoFile("datasets/receipts"), "*.json")
             .Select(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement)
             .Where(r => r.TryGetProperty("merchant", out var m) && m.ValueKind == JsonValueKind.String)
