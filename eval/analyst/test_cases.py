@@ -72,6 +72,21 @@ class CasesTests(unittest.TestCase):
                 score = score_case(self.conn, case, output)
                 self.assertTrue(score.passed, score.reason)
 
+    def test_case_counts(self):
+        self.assertTrue(30 <= len(self.cases) <= 50, len(self.cases))
+        per_category = {name: sum(c.category == name for c in self.cases) for name in CATEGORIES}
+        self.assertGreaterEqual(per_category["adversarial"], 6)
+        self.assertGreaterEqual(per_category["filipino"], 5)
+        self.assertTrue(all(n >= 2 for n in per_category.values()), per_category)
+        self.assertGreaterEqual(sum(c.holdout for c in self.cases), 30)
+
+    def test_no_case_repeats_a_prompt_example(self):
+        prompt = (Path(__file__).resolve().parents[2] / "prompts" / "system.md").read_text(encoding="utf-8")
+        examples = {line.split("Question:", 1)[1].split("(")[0].strip().lower()
+                    for line in prompt.splitlines() if line.startswith("Question:")}
+        self.assertTrue(examples)
+        self.assertFalse(examples & {c.question.strip().lower() for c in self.cases})
+
     def test_load_rejects_bad_cases(self):
         bad = {
             "duplicate id": "cases:\n- {id: a, category: totals, question: q, gold_sql: SELECT 1}\n"
