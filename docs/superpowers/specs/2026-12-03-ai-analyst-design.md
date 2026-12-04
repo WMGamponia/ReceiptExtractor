@@ -85,7 +85,7 @@ a cloud model isn't needed for difficulty. Sending result rows or merchant names
 Analyst page (web) ──POST /api/analyst/ask──► AnalystService
                                                ├─ QuestionContext (today in Manila, date ranges, merchant hints)
                                                ├─ LlmGateway ──► local 8B ──► local 14B ──► cloud (off by default)
-                                               │     ├─ SQL cache + call log  (analyst.db, separate file)
+                                               │     ├─ SQL + answer caches, call log  (analyst.db, separate file)
                                                ├─ SqlGuard (validate) ──► ReadOnlyQuery (execute) ── receipts.db (read-only)
                                                └─ AnswerWriter (local model) + NumberCheck (code)
 ```
@@ -223,10 +223,18 @@ Response (`POST /api/analyst/ask`, body `{ "question": "..." }`, question ≤ 50
 - **SQL cache:** after a `run_sql` that executed successfully, store question → SQL. Key = normalized question
   (lower-case, collapsed spaces, trailing punctuation dropped) + `schema_version` + `prompt_version` + **today's
   Manila date**. Today is in the key because "last month" SQL contains literal dates; a cache entry is valid for
-  that day only. Cached SQL is re-validated and re-executed on current data. Answers and rows are never cached.
+  that day only. Cached SQL is re-validated and re-executed on current data. Rows are never cached.
+- **Answer cache:** after an answer passes the number check, store it. Key = normalized question + the executed SQL +
+  a hash of the result rows + the unconfirmed and undated counts + `prompt_version`. It is used only when all of
+  them match exactly, so any change to the receipts behind the answer (or to the prompts) means a fresh answer step;
+  the SQL carries the literal dates, so "last month" never reuses another month's sentence. A repeat question on
+  unchanged data then needs no model call at all (SQL cache hit + answer cache hit). Template answers (number check
+  failed twice) are not cached. No fuzzy or "same meaning" matching: a wrong match would be a confident wrong
+  answer. The cached sentences contain the user's totals, so they stay in local `analyst.db` only and entries older
+  than 30 days are deleted at startup; the call log still never stores text.
 - **Call log:** table `llm_calls` in `analyst.db` (same data folder, separate file, never attached to the analyst's
   connection): timestamp, task (`sql`/`answer`/`judge`), tier, provider, model, tokens in/out, cost, latency,
-  cache hit, routing reason, success. Cache in the same file (`sql_cache`).
+  cache hit, routing reason, success. Caches in the same file (`sql_cache`, `answer_cache`).
 - **Prices** per model in config (`Analyst:Prices`); local = 0.
 - **Config** (`Analyst` section in `appsettings.json`; secrets only from environment variables, e.g.
   `Analyst__Cloud__ApiKey`, or the exe's `settings.json`, never committed): tier models, base URLs, timeouts, prices,
@@ -280,7 +288,7 @@ Response (`POST /api/analyst/ask`, body `{ "question": "..." }`, question ≤ 50
 2. Fixture DB, 15 cases, execution-match scorer (+ scorer tests).
 3. Gateway: local 8B only, call log, config.
 4. Loop with retry; eval baseline.
-5. Local 14B tier, fallback, SQL cache; compare 8B vs routed (cloud on synthetic data if configured).
+5. Local 14B tier, fallback, SQL and answer caches; compare 8B vs routed (cloud on synthetic data if configured).
 6. 30-50 cases incl. Taglish + adversarial; judge; run-to-run diff; CI job.
 7. Endpoints, Analyst page, usage, demo-site answers.
 8. README (architecture diagram, how to run, results table, trade-offs), `docs/development.md`, ROADMAP.md.

@@ -79,7 +79,7 @@ Spec: `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`. Local-first: the
 - [x] M2: synthetic fixture DB, first 15 eval cases, execution-match scorer
 - [ ] M3: LLM gateway (local 8B), call log, config
 - [ ] M4: question → SQL → answer loop with retries; eval baseline
-- [ ] M5: local 14B escalation, fallback, SQL cache; compare 8B vs routed
+- [ ] M5: local 14B escalation, fallback, SQL and answer caches; compare 8B vs routed
 - [ ] M6: 30–50 cases incl. Taglish and attacks, faithfulness judge, run-to-run diff, CI
 - [ ] M7: API endpoints, Analyst page, usage stats, demo-site answers
 - [ ] M8: README: architecture, results table, trade-offs
