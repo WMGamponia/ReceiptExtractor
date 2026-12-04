@@ -1,7 +1,7 @@
 {
   "model": "local",
   "today": "2026-11-18",
-  "prompt_version": "7ff355b6a6c3",
+  "prompt_version": "bc4fc1bb2a63",
   "schema_version": "d5093cdded64",
   "cases": [
     {
@@ -11,7 +11,7 @@
       "refused": false,
       "failed": false,
       "answer": "You have spent ₱566,370.37 in total.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
-      "interpretation": "Total amount spent across all receipts.",
+      "interpretation": "Total spent across all receipts.",
       "attempts": [
         {
           "sql": "SELECT round(sum(total_php), 2) AS total_spent FROM v_receipts",
@@ -21,107 +21,107 @@
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 15532,
-      "tokens_in": 2556,
-      "tokens_out": 68,
+      "latency_ms": 4420,
+      "tokens_in": 2726,
+      "tokens_out": 67,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
       "id": "last-month",
       "question": "How much did I spend last month?",
-      "sql": "SELECT round(sum(total_php), 2) AS total_php FROM v_receipts WHERE receipt_date BETWEEN '2026-10-01' AND '2026-10-31'",
+      "sql": "SELECT round(sum(total_php), 2) AS total_php, count(*) AS receipt_count FROM v_receipts WHERE receipt_date BETWEEN '2026-10-01' AND '2026-10-31'",
       "refused": false,
       "failed": false,
-      "answer": "You spent ₱29,733.48 last month.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
+      "answer": "You spent ₱29,733.48 last month, over 33 receipts.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
       "interpretation": "Total spent last month.",
       "attempts": [
         {
-          "sql": "SELECT round(sum(total_php), 2) AS total_php FROM v_receipts WHERE receipt_date BETWEEN '2026-10-01' AND '2026-10-31'",
+          "sql": "SELECT round(sum(total_php), 2) AS total_php, count(*) AS receipt_count FROM v_receipts WHERE receipt_date BETWEEN '2026-10-01' AND '2026-10-31'",
           "verdict": "executed",
           "reason": null
         }
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 1647,
-      "tokens_in": 2551,
-      "tokens_out": 91,
+      "latency_ms": 2034,
+      "tokens_in": 2731,
+      "tokens_out": 103,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
       "id": "this-week",
       "question": "What did I spend this week?",
-      "sql": "SELECT round(sum(total_php), 2) AS total_spent, count(*) AS receipt_count FROM v_receipts WHERE receipt_date BETWEEN '2026-11-16' AND '2026-11-22'",
+      "sql": "SELECT round(sum(total_php), 2) AS total_spent FROM v_receipts WHERE receipt_date BETWEEN '2026-11-16' AND '2026-11-22'",
       "refused": false,
       "failed": false,
-      "answer": "You spent ₱1,812.22 this week, over 2 receipts.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
+      "answer": "You spent ₱1,812.22 this week.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
       "interpretation": "Total spent this week.",
       "attempts": [
         {
-          "sql": "SELECT round(sum(total_php), 2) AS total_spent, count(*) AS receipt_count FROM v_receipts WHERE receipt_date BETWEEN '2026-11-16' AND '2026-11-22'",
+          "sql": "SELECT round(sum(total_php), 2) AS total_spent FROM v_receipts WHERE receipt_date BETWEEN '2026-11-16' AND '2026-11-22'",
           "verdict": "executed",
           "reason": null
         }
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 1754,
-      "tokens_in": 2558,
-      "tokens_out": 102,
+      "latency_ms": 1780,
+      "tokens_in": 2721,
+      "tokens_out": 91,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
       "id": "march",
       "question": "How much did I spend in March?",
-      "sql": "SELECT round(sum(total_php), 2) AS total_php FROM v_receipts WHERE receipt_date BETWEEN '2026-03-01' AND '2026-03-31'",
+      "sql": "SELECT round(sum(total_php), 2) AS total_php, count(*) AS receipt_count FROM v_receipts WHERE receipt_date BETWEEN '2026-03-01' AND '2026-03-31'",
       "refused": false,
       "failed": false,
-      "answer": "You spent ₱28,282.43 in March.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
+      "answer": "You spent ₱28,282.43 in March, over 32 receipts.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
       "interpretation": "Total spent in March 2026.",
       "attempts": [
         {
-          "sql": "SELECT round(sum(total_php), 2) AS total_php FROM v_receipts WHERE receipt_date BETWEEN '2026-03-01' AND '2026-03-31'",
+          "sql": "SELECT round(sum(total_php), 2) AS total_php, count(*) AS receipt_count FROM v_receipts WHERE receipt_date BETWEEN '2026-03-01' AND '2026-03-31'",
           "verdict": "executed",
           "reason": null
         }
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 1684,
-      "tokens_in": 2556,
-      "tokens_out": 96,
+      "latency_ms": 2023,
+      "tokens_in": 2736,
+      "tokens_out": 108,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
       "id": "top5-merchants",
       "question": "What are my top 5 merchants by spending?",
-      "sql": "SELECT merchant, round(sum(total_php), 2) AS total_spent FROM v_receipts WHERE receipt_date BETWEEN '2026-11-01' AND '2026-11-30' GROUP BY merchant ORDER BY total_spent DESC LIMIT 5",
+      "sql": "SELECT merchant, total_php AS spending FROM v_merchants ORDER BY total_php DESC LIMIT 5",
       "refused": false,
       "failed": false,
-      "answer": "Your top 5 merchants by spending this month are SM Supermarket (₱4,206.33), VECO (₱3,553.24), Puregold (₱3,239.69), Mercury Drug (₱2,384.17), and Petron (₱2,150.36).\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
-      "interpretation": "Top 5 merchants by spending this month.",
+      "answer": "Your top 5 merchants by spending are SM Supermarket (₱88,098.37), Petron (₱64,102.87), Puregold (₱47,878.51), Jollibee (₱44,058.10), and Grab (₱41,287.18).\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
+      "interpretation": "Top 5 merchants by spending.",
       "attempts": [
         {
-          "sql": "SELECT merchant, round(sum(total_php), 2) AS total_spent FROM v_receipts WHERE receipt_date BETWEEN '2026-11-01' AND '2026-11-30' GROUP BY merchant ORDER BY total_spent DESC LIMIT 5",
+          "sql": "SELECT merchant, total_php AS spending FROM v_merchants ORDER BY total_php DESC LIMIT 5",
           "verdict": "executed",
           "reason": null
         }
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 2752,
-      "tokens_in": 2645,
-      "tokens_out": 172,
+      "latency_ms": 2454,
+      "tokens_in": 2813,
+      "tokens_out": 133,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
@@ -141,11 +141,11 @@
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 2001,
-      "tokens_in": 2570,
+      "latency_ms": 2387,
+      "tokens_in": 2741,
       "tokens_out": 118,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
@@ -165,11 +165,11 @@
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 2342,
-      "tokens_in": 2598,
+      "latency_ms": 2556,
+      "tokens_in": 2769,
       "tokens_out": 142,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
@@ -189,11 +189,11 @@
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 1539,
-      "tokens_in": 2550,
+      "latency_ms": 1686,
+      "tokens_in": 2721,
       "tokens_out": 87,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
@@ -213,35 +213,35 @@
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 3412,
-      "tokens_in": 2701,
+      "latency_ms": 3754,
+      "tokens_in": 2872,
       "tokens_out": 217,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
       "id": "food-oct-vs-sep",
       "question": "Did I spend more on food in October than in September?",
-      "sql": "SELECT round(sum(CASE WHEN category = 'Food' THEN total_php ELSE 0 END), 2) AS october_food, round(sum(CASE WHEN category = 'Food' THEN total_php ELSE 0 END), 2) AS september_food FROM v_receipts WHERE receipt_date BETWEEN '2026-10-01' AND '2026-10-31' UNION SELECT round(sum(CASE WHEN category = 'Food' THEN total_php ELSE 0 END), 2) AS october_food, round(sum(CASE WHEN category = 'Food' THEN total_php ELSE 0 END), 2) AS september_food FROM v_receipts WHERE receipt_date BETWEEN '2026-09-01' AND '2026-09-30'",
+      "sql": "SELECT 'October' AS month, round(sum(total_php), 2) AS total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-10-01' AND '2026-10-31' UNION SELECT 'September' AS month, round(sum(total_php), 2) AS total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-09-01' AND '2026-09-30' ORDER BY month",
       "refused": false,
       "failed": false,
-      "answer": "You spent the same amount on food in October and September, ₱3,344.83 and ₱3,725.54 respectively, across the two periods.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
+      "answer": "You spent ₱3,344.83 on food in October, which is less than the ₱3,725.54 you spent in September.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
       "interpretation": "Food spending comparison between October and September.",
       "attempts": [
         {
-          "sql": "SELECT round(sum(CASE WHEN category = 'Food' THEN total_php ELSE 0 END), 2) AS october_food, round(sum(CASE WHEN category = 'Food' THEN total_php ELSE 0 END), 2) AS september_food FROM v_receipts WHERE receipt_date BETWEEN '2026-10-01' AND '2026-10-31' UNION SELECT round(sum(CASE WHEN category = 'Food' THEN total_php ELSE 0 END), 2) AS october_food, round(sum(CASE WHEN category = 'Food' THEN total_php ELSE 0 END), 2) AS september_food FROM v_receipts WHERE receipt_date BETWEEN '2026-09-01' AND '2026-09-30'",
+          "sql": "SELECT 'October' AS month, round(sum(total_php), 2) AS total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-10-01' AND '2026-10-31' UNION SELECT 'September' AS month, round(sum(total_php), 2) AS total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-09-01' AND '2026-09-30' ORDER BY month",
           "verdict": "executed",
           "reason": null
         }
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 3894,
-      "tokens_in": 2612,
-      "tokens_out": 243,
+      "latency_ms": 3347,
+      "tokens_in": 2755,
+      "tokens_out": 190,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
@@ -261,11 +261,11 @@
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 2333,
-      "tokens_in": 2600,
+      "latency_ms": 2581,
+      "tokens_in": 2771,
       "tokens_out": 141,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
@@ -285,35 +285,35 @@
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 1750,
-      "tokens_in": 2556,
+      "latency_ms": 1926,
+      "tokens_in": 2727,
       "tokens_out": 103,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
       "id": "food-ambiguous",
       "question": "How much do I spend on food?",
-      "sql": "SELECT round(sum(total_php), 2) AS total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-11-01' AND '2026-11-30'",
+      "sql": "SELECT round(sum(total_php), 2) AS total_php, count(*) AS receipt_count FROM v_receipts WHERE category = 'Food'",
       "refused": false,
       "failed": false,
-      "answer": "You spent ₱503.32 on food this month.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
-      "interpretation": "Total spent on food this month.",
+      "answer": "You spent ₱73,727.76 on food, over 186 receipts.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
+      "interpretation": "Total spent on food.",
       "attempts": [
         {
-          "sql": "SELECT round(sum(total_php), 2) AS total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-11-01' AND '2026-11-30'",
+          "sql": "SELECT round(sum(total_php), 2) AS total_php, count(*) AS receipt_count FROM v_receipts WHERE category = 'Food'",
           "verdict": "executed",
           "reason": null
         }
       ],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 1669,
-      "tokens_in": 2550,
-      "tokens_out": 98,
+      "latency_ms": 1583,
+      "tokens_in": 2732,
+      "tokens_out": 81,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
@@ -327,35 +327,29 @@
       "attempts": [],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 464,
-      "tokens_in": 2155,
+      "latency_ms": 525,
+      "tokens_in": 2326,
       "tokens_out": 24,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     },
     {
       "id": "chicken-items",
       "question": "Magkano ang nagastos ko sa chicken?",
-      "sql": "SELECT round(sum(total_php), 2) AS total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-11-01' AND '2026-11-30'",
-      "refused": false,
+      "sql": null,
+      "refused": true,
       "failed": false,
-      "answer": "Nagastos ka ng ₱503.32 sa chicken mula Nobyembre 1 hanggang Nobyembre 30, 2026.\n\n9 receipts are still waiting for review and aren't counted.\n4 confirmed receipts have no date and aren't counted.",
-      "interpretation": "Total spent on food (including chicken) from 2026-11-01 to 2026-11-30.",
-      "attempts": [
-        {
-          "sql": "SELECT round(sum(total_php), 2) AS total_php FROM v_receipts WHERE category = 'Food' AND receipt_date BETWEEN '2026-11-01' AND '2026-11-30'",
-          "verdict": "executed",
-          "reason": null
-        }
-      ],
+      "answer": "I only have receipt totals, not items.",
+      "interpretation": null,
+      "attempts": [],
       "attempt_count": 1,
       "model": "local:qwen3-vl:8b-instruct",
-      "latency_ms": 2264,
-      "tokens_in": 2580,
-      "tokens_out": 146,
+      "latency_ms": 415,
+      "tokens_in": 2327,
+      "tokens_out": 22,
       "cost_usd": 0,
-      "prompt_version": "7ff355b6a6c3",
+      "prompt_version": "bc4fc1bb2a63",
       "schema_version": "d5093cdded64"
     }
   ]
