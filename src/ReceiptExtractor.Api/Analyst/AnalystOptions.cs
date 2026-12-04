@@ -32,6 +32,12 @@ public sealed class LlmTierOptions
 
     /// <summary>A call taking longer than this counts as the model being unavailable.</summary>
     public int TimeoutSeconds { get; set; } = 120;
+
+    /// <summary>Sent as "reasoning_effort" when set: "none" stops qwen3 from thinking before it answers.</summary>
+    public string? ReasoningEffort { get; set; }
+
+    /// <summary>"local" for Ollama tiers (errors say to start Ollama); a cloud tier names its provider.</summary>
+    public string Provider { get; set; } = "local";
 }
 
 public sealed class ModelPrice

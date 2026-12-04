@@ -7,10 +7,10 @@ using System.Text.Json.Nodes;
 namespace ReceiptExtractor.Api.Analyst;
 
 /// <summary>
-/// Calls an OpenAI-compatible /chat/completions endpoint (Ollama serves one at /v1). One HttpClient serves every tier:
-/// the URL, key and timeout come from the tier. Temperature 0 so the same question gives the same SQL.
+/// Calls an OpenAI-compatible /chat/completions endpoint (Ollama serves one at /v1). The "analyst" named HttpClient
+/// is taken from the factory per call (the gateway is a singleton); the URL, key and timeout come from the tier. Temperature 0 so the same question gives the same SQL.
 /// </summary>
-public sealed class ChatCompletionClient(HttpClient http)
+public sealed class ChatCompletionClient(IHttpClientFactory factory)
 {
     public const string NotRunning = "The local model isn't running. Start Ollama and try again.";
 
@@ -28,7 +28,7 @@ public sealed class ChatCompletionClient(HttpClient http)
         timeout.CancelAfter(TimeSpan.FromSeconds(tier.TimeoutSeconds));
         try
         {
-            using var response = await http.SendAsync(request, timeout.Token);
+            using var response = await factory.CreateClient("analyst").SendAsync(request, timeout.Token);
             var text = await response.Content.ReadAsStringAsync(timeout.Token);
             if (!response.IsSuccessStatusCode) throw Failed(tier, response.StatusCode, text);
             return Parse(text);
@@ -39,9 +39,13 @@ public sealed class ChatCompletionClient(HttpClient http)
         }
         catch (HttpRequestException)
         {
-            throw new LlmUnavailableException(NotRunning);
+            throw new LlmUnavailableException(Unreachable(tier));
         }
     }
+
+    /// <summary>What to tell the user when the tier's server can't be reached.</summary>
+    public static string Unreachable(LlmTierOptions tier) =>
+        tier.Provider == "local" ? NotRunning : $"The {tier.Provider} model server couldn't be reached.";
 
     private static string Body(LlmTierOptions tier, IReadOnlyList<ChatMessage> messages, JsonElement? schema)
     {
@@ -53,6 +57,7 @@ public sealed class ChatCompletionClient(HttpClient http)
             ["temperature"] = 0,
             ["stream"] = false,
         };
+        if (!string.IsNullOrEmpty(tier.ReasoningEffort)) body["reasoning_effort"] = tier.ReasoningEffort;
         if (schema is { } s)
             body["response_format"] = new JsonObject
             {
@@ -75,6 +80,7 @@ public sealed class ChatCompletionClient(HttpClient http)
         try
         {
             var root = JsonDocument.Parse(text).RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
             string? content = null;
             if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array
                 && choices.GetArrayLength() > 0

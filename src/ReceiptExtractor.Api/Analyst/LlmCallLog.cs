@@ -61,9 +61,23 @@ public sealed class LlmCallLog(string path, ILogger<LlmCallLog> logger)
         }
     }
 
+    /// <summary>The calls since <paramref name="from"/>; a log that can't be read gives none (and a warning).</summary>
     public IReadOnlyList<LlmCall> Since(DateTimeOffset from)
     {
         if (!File.Exists(path)) return [];
+        try
+        {
+            return Read(from);
+        }
+        catch (SqliteException e)
+        {
+            logger.LogWarning("Couldn't read the analyst call log at {Path}: {Error}", path, e.Message);
+            return [];
+        }
+    }
+
+    private List<LlmCall> Read(DateTimeOffset from)
+    {
         lock (_lock)
         {
             using var conn = Open();
@@ -100,14 +114,22 @@ public sealed class LlmCallLog(string path, ILogger<LlmCallLog> logger)
             Mode = SqliteOpenMode.ReadWriteCreate,
             DefaultTimeout = 1, // a locked file (another writer, a DB browser) costs at most a second, not 30
         }.ToString());
-        conn.Open();
-        if (!_created)
+        try
         {
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = CreateTable;
-            cmd.ExecuteNonQuery();
-            _created = true;
+            conn.Open();
+            if (!_created)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = CreateTable;
+                cmd.ExecuteNonQuery();
+                _created = true;
+            }
+            return conn;
         }
-        return conn;
+        catch
+        {
+            conn.Dispose(); // don't leave the file open (and locked) behind a failure
+            throw;
+        }
     }
 }

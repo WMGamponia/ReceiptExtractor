@@ -43,7 +43,7 @@ public sealed class LlmGatewayTests : IDisposable
         var options = new AnalystOptions { Local = { BaseUrl = "http://ollama:11434/v1", Model = model } };
         configure?.Invoke(options);
         var log = new LlmCallLog(logPath ?? LogPath, NullLogger<LlmCallLog>.Instance);
-        var gateway = new LlmGateway(new ChatCompletionClient(new HttpClient(handler)), log, Options.Create(options),
+        var gateway = new LlmGateway(new ChatCompletionClient(new StubHttpClientFactory(handler)), log, Options.Create(options),
             TimeProvider.System);
         return (gateway, log);
     }
@@ -151,6 +151,35 @@ public sealed class LlmGatewayTests : IDisposable
         Assert.Equal(0, handler.Calls);
     }
 
+    private sealed class WaitForCancelHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("unreachable");
+        }
+    }
+
+    [Fact]
+    public async Task Cancelled_call_is_not_logged()
+    {
+        var (gateway, log) = Create(new WaitForCancelHandler());
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gateway.CompleteAsync(Ask(), cts.Token));
+
+        Assert.Empty(log.Since(DateTimeOffset.MinValue));
+    }
+
+    [Fact]
+    public void Since_survives_a_broken_log()
+    {
+        File.WriteAllText(LogPath, "this is not a sqlite database, just some text that is long enough to matter");
+        var log = new LlmCallLog(LogPath, NullLogger<LlmCallLog>.Instance);
+
+        Assert.Empty(log.Since(DateTimeOffset.MinValue));
+    }
+
     [OllamaFact]
     public async Task Local_8b_answers_with_json()
     {
@@ -159,7 +188,7 @@ public sealed class LlmGatewayTests : IDisposable
             Local = { BaseUrl = "http://localhost:11434/v1", Model = "qwen3-vl:8b-instruct", TimeoutSeconds = 300 },
         };
         var log = new LlmCallLog(LogPath, NullLogger<LlmCallLog>.Instance);
-        var gateway = new LlmGateway(new ChatCompletionClient(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }), log,
+        var gateway = new LlmGateway(new ChatCompletionClient(new StubHttpClientFactory(new HttpClient { Timeout = Timeout.InfiniteTimeSpan })), log,
             Options.Create(options), TimeProvider.System);
         var schema = JsonDocument.Parse(
             """{"type":"object","properties":{"sql":{"type":"string"}},"required":["sql"]}""").RootElement;

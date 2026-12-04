@@ -23,7 +23,8 @@ public static class AnalystServices
         });
 
         // Each tier sets its own timeout (the first call also loads the model), so the client has none.
-        services.AddHttpClient<ChatCompletionClient>(http => http.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient("analyst", http => http.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddSingleton<ChatCompletionClient>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(sp => new LlmCallLog(sp.GetRequiredService<IOptions<AnalystOptions>>().Value.LogPath,
             sp.GetRequiredService<ILogger<LlmCallLog>>()));

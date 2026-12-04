@@ -36,13 +36,16 @@ public sealed class LlmGateway(ChatCompletionClient client, LlmCallLog log, IOpt
             return new LlmResult(completion.Content, request.Tier, provider, tier.Model, completion.TokensIn,
                 completion.TokensOut, cost, latency);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw; // the user stopped asking: not a failed call
+        }
         catch (Exception e)
         {
             // Only our own messages (fixed text plus model name or status code) go in the log, never other text.
             var error = e switch
             {
                 LlmUnavailableException or LlmException => e.Message,
-                OperationCanceledException => "cancelled",
                 _ => e.GetType().Name,
             };
             log.Record(new LlmCall(at, request.Task, request.Tier, provider, tier.Model, 0, 0, 0m, Elapsed(started),

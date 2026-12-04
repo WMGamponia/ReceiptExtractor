@@ -44,7 +44,7 @@ public sealed class ChatCompletionClientTests
 
     private static Task<ChatCompletion> Call(StubHandler handler, LlmTierOptions? tier = null, JsonElement? schema = null,
         CancellationToken ct = default) =>
-        new ChatCompletionClient(new HttpClient(handler)).CompleteAsync(tier ?? Tier(), Messages, schema, ct);
+        new ChatCompletionClient(new StubHttpClientFactory(handler)).CompleteAsync(tier ?? Tier(), Messages, schema, ct);
 
     [Fact]
     public async Task Sends_openai_chat_request()
@@ -196,7 +196,7 @@ public sealed class ChatCompletionClientTests
         var watch = Stopwatch.StartNew();
 
         var error = await Assert.ThrowsAsync<LlmUnavailableException>(() =>
-            new ChatCompletionClient(new HttpClient(new HangingBodyHandler()) { Timeout = Timeout.InfiniteTimeSpan })
+            new ChatCompletionClient(new StubHttpClientFactory(new HangingBodyHandler()))
                 .CompleteAsync(Tier(timeout: 1), Messages, null, CancellationToken.None));
 
         Assert.Contains("took too long", error.Message);
@@ -212,5 +212,43 @@ public sealed class ChatCompletionClientTests
             () => Call(new StubHandler { Delay = TimeSpan.FromSeconds(10) }, ct: cts.Token));
 
         Assert.IsNotType<LlmUnavailableException>(error);
+    }
+
+    [Fact]
+    public async Task Body_sends_reasoning_effort_only_when_set()
+    {
+        var with = new StubHandler();
+        var tier = Tier();
+        tier.ReasoningEffort = "none";
+        await Call(with, tier);
+        Assert.Equal("none", JsonDocument.Parse(with.Body!).RootElement.GetProperty("reasoning_effort").GetString());
+
+        var without = new StubHandler();
+        await Call(without);
+        Assert.False(JsonDocument.Parse(without.Body!).RootElement.TryGetProperty("reasoning_effort", out _));
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("\"hi\"")]
+    public async Task Non_object_body_is_an_LlmException(string answer)
+    {
+        var error = await Assert.ThrowsAsync<LlmException>(() => Call(new StubHandler { Answer = answer }));
+
+        Assert.Equal("The model server's answer wasn't JSON.", error.Message);
+    }
+
+    [Fact]
+    public async Task Unreachable_wording_depends_on_provider()
+    {
+        var local = await Assert.ThrowsAsync<LlmUnavailableException>(
+            () => Call(new StubHandler { Throw = new HttpRequestException("refused") }));
+        Assert.Equal(ChatCompletionClient.NotRunning, local.Message);
+
+        var tier = Tier();
+        tier.Provider = "openai";
+        var cloud = await Assert.ThrowsAsync<LlmUnavailableException>(
+            () => Call(new StubHandler { Throw = new HttpRequestException("refused") }, tier));
+        Assert.Equal("The openai model server couldn't be reached.", cloud.Message);
     }
 }
