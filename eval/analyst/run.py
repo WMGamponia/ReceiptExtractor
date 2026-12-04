@@ -6,6 +6,7 @@ server) on fixture.db with "today" pinned, then scores the SQL it ran with scori
     python -m eval.analyst.run --case march    # one case; writes runs/ only
     python -m eval.analyst.run --offline       # re-score the committed outputs/local.json, no model needed
     python -m eval.analyst.run --offline --check   # every committed outputs file, failing like CI does
+    python -m eval.analyst.run --judge         # then the faithfulness judge checks every answer (judge.py)
     python -m eval.analyst.run --model large   # the 14B alone (outputs/large.json); --model routed: 8B, then 14B
     python -m eval.analyst.run --model large --large-model qwen2.5-coder:14b   # try another 14B (runs/ only)
 
@@ -24,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import fixture
+from .judge import apply as apply_verdicts, judge_outputs
 from .cases import Case, load
 from .db import open_analyst
 from .merchant_names import ROOT
@@ -103,10 +105,19 @@ def report(cases: list[Case], outputs: list[dict], scores: list[Score]) -> str:
         tiers = Counter((o.get("model") or "none").split(":", 1)[0] for o in outputs)
         lines.append("Answered by: " + ", ".join(f"{tier} {n}" for tier, n in tiers.items()))
 
+    judged = [o for o in outputs if "judge" in o]
+    if judged:
+        verdicts = Counter(o["judge"]["verdict"] for o in judged)
+        judge_model = next((o["judge"]["model"] for o in judged if o["judge"].get("model")), "qwen3:14b")
+        lines.append(f"Faithfulness (judge {judge_model}): {verdicts['pass']}/{verdicts['pass'] + verdicts['fail']}, "
+                     f"{verdicts['error']} errors")
+
     failures = [s for s in scores if not s.passed]
-    if failures:
+    unfaithful = [o for o in judged if o["judge"]["verdict"] != "pass"]
+    if failures or unfaithful:
         lines.append("Failures:")
         lines += [f"  {s.case_id}: {s.reason}" for s in failures]
+        lines += [f"  {o['id']}: judge {o['judge']['verdict']}: {o['judge']['reason']}" for o in unfaithful]
     return "\n".join(lines)
 
 
@@ -115,6 +126,14 @@ def diff(old: dict[str, bool], new: dict[str, bool]) -> tuple[list[str], list[st
     failing = [i for i, ok in new.items() if not ok and old.get(i) is True]
     passing = [i for i, ok in new.items() if ok and old.get(i) is False]
     return failing, passing
+
+
+def judge_flips(old: list[dict], new: list[dict]) -> tuple[list[str], list[str]]:
+    """(newly unfaithful, newly faithful) among the cases the judge passed or failed both times."""
+    def verdicts(outputs):
+        return {o["id"]: o["judge"]["verdict"] == "pass" for o in outputs
+                if o.get("judge", {}).get("verdict") in ("pass", "fail")}
+    return diff(verdicts(old), verdicts(new))
 
 
 def check(conn, cases: list[Case], files: dict[str, dict],
@@ -154,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", help="run only this case id (writes runs/ only)")
     parser.add_argument("--large-model", help="try another 14B as local-large (writes runs/ only)")
     parser.add_argument("--offline", action="store_true", help="re-score the committed outputs, no model calls")
+    parser.add_argument("--judge", action="store_true", help="after the run, have the judge check every answer")
     parser.add_argument("--check", action="store_true",
                         help="with --offline: score every committed outputs file and fail like CI does")
     args = parser.parse_args(argv)
@@ -190,6 +210,9 @@ def main(argv: list[str] | None = None) -> int:
         today = fixture.PINNED_TODAY.isoformat()
         print(f"Running {len(cases)} case(s) with the {args.model} model...", flush=True)
         outputs = run_cases(cases, db, today, args.model, RUNS / "calls.db", args.large_model)
+        if args.judge:
+            print("Judging the answers...", flush=True)
+            apply_verdicts(outputs, judge_outputs(outputs, today, RUNS / "calls.db"))
         scores = score_outputs(conn, cases, outputs)
         versions = {k: outputs[0][k] if outputs else None for k in ("prompt_version", "schema_version")}
         record = {"model": args.model, "today": today, **versions, "cases": outputs}
@@ -208,6 +231,9 @@ def main(argv: list[str] | None = None) -> int:
             failing, passing = diff({s.case_id: s.passed for s in old}, {s.case_id: s.passed for s in scores})
             print(f"Against the committed outputs (prompt {committed.get('prompt_version')}): "
                   f"newly failing {failing or 'none'}, newly passing {passing or 'none'}")
+            if args.judge:
+                unfaithful, faithful = judge_flips(committed["cases"], outputs)
+                print(f"  judge newly failing {unfaithful or 'none'}, newly passing {faithful or 'none'}")
         return 0
     finally:
         conn.close()

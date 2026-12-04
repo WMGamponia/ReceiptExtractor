@@ -5,7 +5,7 @@ import unittest
 from . import fixture
 from .cases import Case
 from .db import open_analyst
-from .run import check, diff, report, runner_command, score_outputs
+from .run import check, diff, judge_flips, report, runner_command, score_outputs
 
 TOTAL = "SELECT round(sum(total_php), 2) FROM v_receipts"
 
@@ -113,6 +113,38 @@ class RunTests(unittest.TestCase):
 
         self.assertEqual(["routed: no committed outputs"], check(self.conn, cases, {"local": file(good)},
                                                                  current=current))
+
+    def test_report_shows_faithfulness(self):
+        cases = [case("a"), case("b"), case("c")]
+        outputs = [output("a", TOTAL), output("b", TOTAL), output("c", TOTAL)]
+        outputs[0]["judge"] = {"verdict": "pass", "reason": "Matches.", "model": "qwen3:14b"}
+        outputs[1]["judge"] = {"verdict": "fail", "reason": "₱5.00 isn't in the data.", "model": "qwen3:14b"}
+        outputs[2]["judge"] = {"verdict": "error", "reason": "down", "model": None}
+
+        text = report(cases, outputs, score_outputs(self.conn, cases, outputs))
+
+        self.assertIn("Faithfulness (judge qwen3:14b): 1/2, 1 errors", text)
+        self.assertIn("b: judge fail: ₱5.00 isn't in the data.", text)
+        self.assertIn("c: judge error: down", text)
+        self.assertNotIn("a: judge", text)
+
+    def test_report_without_judge(self):
+        cases = [case("a")]
+        outputs = [output("a", TOTAL)]
+
+        text = report(cases, outputs, score_outputs(self.conn, cases, outputs))
+
+        self.assertNotIn("Faithfulness", text)
+        self.assertNotIn("Held out", text)
+
+    def test_diff_includes_judge_flips(self):
+        def judged(case_id, verdict):
+            return {"id": case_id, "judge": {"verdict": verdict, "reason": "r", "model": "m"}}
+
+        old = [judged("a", "pass"), judged("b", "fail"), judged("c", "pass"), judged("e", "error"), {"id": "f"}]
+        new = [judged("a", "fail"), judged("b", "pass"), judged("c", "pass"), judged("e", "fail"), judged("f", "fail")]
+
+        self.assertEqual((["a"], ["b"]), judge_flips(old, new))
 
     def test_diff_lists_newly_failing_and_passing(self):
         old = {"a": True, "b": False, "c": True}
