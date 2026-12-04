@@ -171,6 +171,38 @@ public sealed class ChatCompletionClientTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), watch.Elapsed.ToString());
     }
 
+    // Headers arrive, then the body never finishes.
+    private sealed class HangingBodyHandler : HttpMessageHandler
+    {
+        private sealed class HangingStream : MemoryStream
+        {
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return 0;
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+                ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new HangingStream()) });
+    }
+
+    [Fact]
+    public async Task Hanging_body_times_out()
+    {
+        var watch = Stopwatch.StartNew();
+
+        var error = await Assert.ThrowsAsync<LlmUnavailableException>(() =>
+            new ChatCompletionClient(new HttpClient(new HangingBodyHandler()) { Timeout = Timeout.InfiniteTimeSpan })
+                .CompleteAsync(Tier(timeout: 1), Messages, null, CancellationToken.None));
+
+        Assert.Contains("took too long", error.Message);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), watch.Elapsed.ToString());
+    }
+
     [Fact]
     public async Task Caller_cancellation_is_not_a_timeout()
     {

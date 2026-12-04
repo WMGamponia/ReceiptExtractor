@@ -121,6 +121,26 @@ public sealed class LlmGatewayTests : IDisposable
     }
 
     [Fact]
+    public async Task Locked_log_does_not_stall_the_call()
+    {
+        var (gateway, log) = Create(new StubHandler());
+        await gateway.CompleteAsync(Ask(), CancellationToken.None); // creates the file and table
+        using var holder = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={LogPath};Pooling=False");
+        holder.Open();
+        using (var begin = holder.CreateCommand())
+        {
+            begin.CommandText = "BEGIN EXCLUSIVE";
+            begin.ExecuteNonQuery();
+        }
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var result = await gateway.CompleteAsync(Ask(), CancellationToken.None);
+
+        Assert.Equal("SELECT 1", result.Content);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), watch.Elapsed.ToString());
+    }
+
+    [Fact]
     public async Task Unknown_tier_is_rejected()
     {
         var handler = new StubHandler();

@@ -98,6 +98,7 @@ public sealed class LlmCallLog(string path, ILogger<LlmCallLog> logger)
         {
             DataSource = path, Pooling = false,
             Mode = SqliteOpenMode.ReadWriteCreate,
+            DefaultTimeout = 1, // a locked file (another writer, a DB browser) costs at most a second, not 30
         }.ToString());
         conn.Open();
         if (!_created)
