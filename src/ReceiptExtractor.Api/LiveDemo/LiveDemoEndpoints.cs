@@ -22,8 +22,6 @@ public sealed record LiveReading(ReceiptFields Fields, string? Category, double 
 
 public static class LiveDemoEndpoints
 {
-    public const string VisitorPolicy = "visitor";
-    public const string QuestionPolicy = "question";
     public const string AskPath = "/api/ask";
 
     /// <summary>The largest question taken in: 500 receipts as JSON fit with room to spare.</summary>
@@ -56,14 +54,14 @@ public static class LiveDemoEndpoints
 
         app.MapPost("/api/extract", Extract)
             .DisableAntiforgery() // no cookies to protect; CORS decides which site may read the answer
-            .RequireRateLimiting(VisitorPolicy)
+            .WithMetadata(new VisitorLimit(ReadGate.Work.Photo))
             // Bigger uploads are cut off early; smaller ones are kept in memory (ASP.NET would spool them to a temp file).
             .WithMetadata(new RequestSizeLimitAttribute(MaxBody))
             .WithFormOptions(memoryBufferThreshold: (int)MaxBody, multipartBodyLengthLimit: MaxBody);
 
         // JSON is read from the request stream, never spooled to a temp file (only forms are).
         app.MapPost(AskPath, Ask)
-            .RequireRateLimiting(QuestionPolicy)
+            .WithMetadata(new VisitorLimit(ReadGate.Work.Question))
             .WithMetadata(new RequestSizeLimitAttribute(MaxAskBody));
 
         return app;

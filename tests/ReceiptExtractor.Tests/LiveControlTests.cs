@@ -92,6 +92,43 @@ public sealed partial class LiveDemoTests
     }
 
     [Fact]
+    public async Task Reset_visitors_command_clears_the_limits()
+    {
+        await StartControlled("--LiveDemo:PerVisitorPerHour=1");
+        Assert.Equal(HttpStatusCode.OK, (await Send()).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Send()).StatusCode);
+
+        _input.Write(LiveControlProtocol.ResetVisitors);
+        await WaitFor(() => Logged("Visitor limits reset from the window"));
+
+        Assert.Equal(HttpStatusCode.OK, (await Send()).StatusCode);
+    }
+
+    [Fact]
+    public async Task Busy_refusal_does_not_use_the_visitor_count()
+    {
+        await Start("--LiveDemo:PerVisitorPerHour=1", "--LiveDemo:MaxWaiting=0"); // two uploads at a time at most
+        var slow = Enumerable.Range(1, 2).Select(_ => new SlowPhoto(Jpeg)).ToList();
+        var sending = slow.Select((p, i) => Send(content: p, visitor: $"203.0.113.{i + 1}")).ToList();
+        try
+        {
+            await Task.WhenAll(slow.Select(p => p.Started)).WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(100);
+
+            var busy = await Send(visitor: "203.0.113.9");
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, busy.StatusCode);
+        }
+        finally
+        {
+            slow.ForEach(p => p.Finish());
+            await Task.WhenAll(sending);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(visitor: "203.0.113.9")).StatusCode);
+    }
+
+    [Fact]
     public void Protocol_round_trips()
     {
         var status = new LiveStatusLine(83, 100, 91, 100, 1, 0,
