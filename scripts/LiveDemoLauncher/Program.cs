@@ -11,6 +11,14 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        // One window at a time: a second live demo would fail on the port, and must never touch the first one's Funnel.
+        using var single = new Mutex(true, @"Local\ReceiptTrackerLiveDemo", out var first);
+        if (!first)
+        {
+            MessageBox.Show("The live demo window is already open (look for its icon in the tray).",
+                "Receipt Tracker live demo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         var repo = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(a => a.Key == "RepoRoot").Value!;
         var script = Path.Combine(repo, "scripts", "live-demo.ps1");

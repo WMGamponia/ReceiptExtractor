@@ -54,9 +54,9 @@ It starts Ollama and Tailscale if they aren't running.
 - what's left of the run's 100 reads and 100 questions, and how many visitors are at their hourly limit;
 - when it stops if nobody uses it, and at the latest;
 - **Reset run limits** (both run budgets full again) and **Reset visitor limits** (every visitor's hourly counts back to 0), without restarting it: for when someone you invited runs out;
-- **Stop**, and the log.
+- **Stop**, and the log: simple by default (build output, the Funnel banner and ASP.NET's start-up lines hidden; everything else, and every warning and error, shown), with **Show details** for the full log. If the demo never goes live, it switches to details by itself so the error shows in full.
 
-Minimizing hides it to the tray (double-click the icon to bring it back; the icon's menu has the same buttons), with a notice 5 minutes before an idle stop. Closing it stops the demo (it asks first while it's on), and every way it stops ends with Funnel off: if the window itself is killed, the service sees its input close and stops, and the script turns Funnel off.
+Only one window opens at a time, and the script won't start while something already uses its port (a second run would otherwise turn off the running one's Funnel on its way out). Minimizing hides it to the tray (double-click the icon to bring it back; the icon's menu has the same buttons), with a notice 5 minutes before an idle stop. Closing it stops the demo (it asks first while it's on), and every way it stops ends with Funnel off: if the window itself is killed, the service sees its input close and stops, and the script turns Funnel off.
 
 How it talks to the service: the script's `-Controlled` switch starts the service with `--LiveDemo:Control=true`; the window then writes commands (`reset-run`, `reset-visitors`, `stop`, `status`) to its stdin and reads `@live-status {json}` lines (counts only) from its stdout (`LiveControl.cs`, `LiveControlProtocol.cs`, which the launcher compiles too). There is deliberately no HTTP way in: Funnel delivers visitors from this PC's own loopback, so a "local only" endpoint would be public. A plain script run doesn't read stdin.
 

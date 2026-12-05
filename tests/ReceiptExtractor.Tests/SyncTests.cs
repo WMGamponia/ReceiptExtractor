@@ -74,4 +74,16 @@ public class SyncTests
         Assert.Contains(@"src\ReceiptExtractor.Api\LiveDemo\LiveControlProtocol.cs", launcher);
         Assert.Contains("--LiveDemo:Control=true", script);
     }
+
+    [Fact]
+    public void Live_demo_script_checks_the_port_before_anything_else()
+    {
+        // A second run would fail on the port and then turn Funnel off under the live demo already running.
+        var script = File.ReadAllText(RepoFile("scripts/live-demo.ps1"));
+        var check = script.IndexOf("Get-NetTCPConnection -LocalPort $Port -State Listen", StringComparison.Ordinal);
+
+        Assert.True(check >= 0, "live-demo.ps1 doesn't check whether the port is taken");
+        Assert.True(check < script.IndexOf("funnel --bg", StringComparison.Ordinal));
+        Assert.True(check < script.IndexOf("dotnet build", StringComparison.Ordinal));
+    }
 }

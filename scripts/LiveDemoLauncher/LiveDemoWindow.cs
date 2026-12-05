@@ -32,7 +32,8 @@ internal sealed partial class LiveDemoWindow : Form
         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
         Font = new Font(FontFamily.GenericMonospace, 9f), BackColor = SystemColors.Window,
     };
-    private readonly List<string> _lines = [];
+    private readonly CheckBox _details = new() { Text = "Show details", AutoSize = true };
+    private readonly List<(DateTime At, string Line)> _lines = []; // raw, whichever view is shown
     private readonly NotifyIcon _tray = new() { Text = "Live demo · starting", Visible = true };
 
     [GeneratedRegex(@"Live demo is on at (https://\S+)")]
@@ -58,7 +59,7 @@ internal sealed partial class LiveDemoWindow : Form
         addressRow.Controls.AddRange([_stateLabel, _address, _copy]);
         var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
         buttons.Controls.AddRange([_resetRun, _resetVisitors, _stop]);
-        top.Controls.AddRange([addressRow, _run, _visitors, _stops, buttons]);
+        top.Controls.AddRange([addressRow, _run, _visitors, _stops, buttons, _details]);
         var logBox = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 8, 8) };
         logBox.Controls.Add(_log);
         Controls.Add(logBox);
@@ -69,6 +70,7 @@ internal sealed partial class LiveDemoWindow : Form
         _resetRun.Click += (_, _) => _script.Send(LiveControlProtocol.ResetRun);
         _resetVisitors.Click += (_, _) => _script.Send(LiveControlProtocol.ResetVisitors);
         _stop.Click += async (_, _) => await StopAsync();
+        _details.CheckedChanged += (_, _) => RedrawLog();
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Show", null, (_, _) => ShowWindow());
@@ -149,6 +151,8 @@ internal sealed partial class LiveDemoWindow : Form
     {
         if (_state is not State.Stopping)
             AddLine($"The live demo ended by itself (exit code {code}); the lines above say why.");
+        if (_state is State.Starting)
+            _details.Checked = true; // it never went live: show the whole log, whatever went wrong
         SetState(State.Stopped);
         if (_closeWhenStopped)
             Close();
@@ -161,18 +165,27 @@ internal sealed partial class LiveDemoWindow : Form
             _address.Text = address.Groups[1].Value;
             _copy.Enabled = true;
         }
-        _lines.Add(line);
+        var entry = (DateTime.Now, line);
+        _lines.Add(entry);
         if (_lines.Count > MaxLogLines)
         {
             _lines.RemoveRange(0, _lines.Count - MaxLogLines);
-            _log.Lines = [.. _lines];
-            _log.SelectionStart = _log.TextLength;
-            _log.ScrollToCaret();
+            RedrawLog();
         }
-        else
+        else if (AsShown(entry) is { } shown)
         {
-            _log.AppendText(line + Environment.NewLine);
+            _log.AppendText(shown + Environment.NewLine);
         }
+    }
+
+    private string? AsShown((DateTime At, string Line) entry) =>
+        _details.Checked ? entry.Line : LogLines.Simplify(entry.Line, entry.At);
+
+    private void RedrawLog()
+    {
+        _log.Lines = [.. _lines.Select(AsShown).OfType<string>()];
+        _log.SelectionStart = _log.TextLength;
+        _log.ScrollToCaret();
     }
 
     private void ShowStatus(LiveStatusLine status)

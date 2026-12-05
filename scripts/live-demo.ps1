@@ -18,6 +18,12 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $project = Join-Path $root 'src\ReceiptExtractor.Api'
 $model = (Get-Content (Join-Path $project 'appsettings.json') -Raw | ConvertFrom-Json).Ollama.Model
 
+# 0. Not already running: a second run would fail on the port and then turn Funnel off under the one already live.
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+    Write-Host "Something is already using port $Port. Is the live demo already running? Stop it first."
+    exit 1
+}
+
 # 1. Ollama is running (started if it isn't) and has the model.
 function Get-OllamaModels {
     try { Invoke-RestMethod 'http://localhost:11434/api/tags' -TimeoutSec 5 } catch { $null }
