@@ -87,29 +87,33 @@ public class SyncTests
         Assert.True(check < script.IndexOf("dotnet build", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Live_demo_script_closes_the_Tailscale_app_it_started()
+    [Theory]
+    [InlineData("$startedTailscale", "Start-Process $tailscaleApp", "tailscale-ipn")]
+    [InlineData("$startedOllama", "Start-Process $ollamaApp", "'ollama app'")]
+    public void Live_demo_script_closes_the_apps_it_started(string flag, string start, string closes)
     {
-        // Closing the Tailscale app disconnects the PC from the tailnet; the script only does it when it opened the app,
-        // and on every way out once it has (a failed build or Funnel too), so its cleanup starts before the build.
+        // The script leaves the PC as it found it: an app it opened is closed again on every way out once it has (a
+        // missing model, Tailscale, a failed build or Funnel too), so its cleanup starts before the first app does.
         var script = File.ReadAllText(RepoFile("scripts/live-demo.ps1"));
-        var started = script.IndexOf("$startedTailscale = $true", StringComparison.Ordinal);
+        var started = script.IndexOf($"{flag} = $true", StringComparison.Ordinal);
         var cleanup = script.IndexOf("\ntry {", StringComparison.Ordinal); // the script's own, not a function's
         var finallyAt = script.IndexOf("} finally {", StringComparison.Ordinal);
 
-        Assert.True(started > script.IndexOf("Start-Process $tailscaleApp", StringComparison.Ordinal),
-            "live-demo.ps1 doesn't remember that it started the Tailscale app");
-        Assert.True(cleanup >= 0 && cleanup < script.IndexOf("dotnet build", StringComparison.Ordinal),
-            "the cleanup in live-demo.ps1 starts after the build");
-        Assert.Contains("if ($startedTailscale)", script[finallyAt..]);
-        Assert.Contains("tailscale-ipn", script[finallyAt..]);
+        Assert.True(started > script.IndexOf(start, StringComparison.Ordinal),
+            $"live-demo.ps1 doesn't remember that it ran {start}");
+        Assert.True(cleanup >= 0 && cleanup < script.IndexOf("$ollamaApp", StringComparison.Ordinal),
+            "the cleanup in live-demo.ps1 starts after it may have opened an app");
+        Assert.Contains($"if ({flag})", script[finallyAt..]);
+        Assert.Contains(closes, script[finallyAt..]);
     }
 
-    [Fact]
-    public void Window_knows_the_line_the_script_writes_when_it_starts_Tailscale()
+    [Theory]
+    [InlineData(LiveDemoLauncher.LogLines.TailscaleStarted)]
+    [InlineData(LiveDemoLauncher.LogLines.OllamaStarted)]
+    public void Window_knows_the_lines_the_script_writes_when_it_starts_an_app(string line)
     {
-        // When the window ends the script itself (its finally never runs), this line is how it knows to close Tailscale.
+        // When the window ends the script itself (its finally never runs), these lines say which apps to close.
         var script = File.ReadAllText(RepoFile("scripts/live-demo.ps1"));
-        Assert.Contains($"Write-Host '{LiveDemoLauncher.LogLines.TailscaleStarted}'", script);
+        Assert.Contains($"Write-Host '{line}'", script);
     }
 }

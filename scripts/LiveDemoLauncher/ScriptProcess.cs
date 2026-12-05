@@ -14,7 +14,9 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
     private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(20);
 
     private Process? _process;
-    private volatile bool _startedTailscale; // the script opened the Tailscale app, so it's closed again at the end
+    // The script opened these apps, so they're closed again at the end.
+    private volatile bool _startedTailscale;
+    private volatile bool _startedOllama;
     private readonly TaskCompletionSource<int> _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public event Action<string>? Line;
@@ -70,6 +72,8 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
         {
             if (line == LogLines.TailscaleStarted)
                 _startedTailscale = true;
+            else if (line == LogLines.OllamaStarted)
+                _startedOllama = true;
             Line?.Invoke(line);
         }
     }
@@ -106,7 +110,7 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
         // Not the whole process tree: the script may have started the Ollama and Tailscale apps, and a tree kill would
         // take them with it. Closing its input makes the service stop itself (end of input) once it's up, and killing
         // PowerShell alone keeps the script from going on to open Funnel; a build already under way just finishes.
-        // The script's own cleanup won't run, so Funnel off and closing Tailscale happen here.
+        // The script's own cleanup won't run, so Funnel off and closing the apps it opened happen here.
         try
         {
             _process.StandardInput.Close();
@@ -124,29 +128,35 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
             // it ended in the meantime
         }
         await FunnelOffAsync();
+        // Closing the Tailscale app disconnects this PC from the tailnet; Ollama's app first, as it would restart its
+        // server, then the server and any model it has loaded. As the script's own cleanup does.
         if (_startedTailscale)
-            CloseTailscale();
+            Close("Tailscale", "tailscale-ipn");
+        if (_startedOllama)
+            Close("Ollama", "ollama app", "ollama");
         await Task.WhenAny(_exited.Task, Task.Delay(TimeSpan.FromSeconds(5)));
     }
 
-    // Closing the Tailscale app disconnects this PC from the tailnet, as it was before the script opened it.
-    private void CloseTailscale()
+    private void Close(string name, params string[] processes)
     {
-        foreach (var app in Process.GetProcessesByName("tailscale-ipn"))
+        foreach (var process in processes)
         {
-            using (app)
+            foreach (var running in Process.GetProcessesByName(process))
             {
-                try
+                using (running)
                 {
-                    app.Kill();
-                }
-                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
-                {
-                    // it ended in the meantime, or isn't ours to end
+                    try
+                    {
+                        running.Kill();
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+                    {
+                        // it ended in the meantime, or isn't ours to end
+                    }
                 }
             }
         }
-        Line?.Invoke("Tailscale is closed (the script opened it).");
+        Line?.Invoke($"{name} is closed (the script opened it).");
     }
 
     private async Task FunnelOffAsync()
