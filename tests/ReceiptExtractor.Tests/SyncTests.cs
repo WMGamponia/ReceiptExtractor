@@ -63,4 +63,15 @@ public class SyncTests
         Assert.True(demo.Success, "MIN_CONFIDENCE not found in demoApi.ts");
         Assert.Equal(settings, double.Parse(demo.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
     }
+
+    [Fact]
+    public void Launcher_compiles_the_control_protocol()
+    {
+        // LiveDemo.exe and the live demo service must read and write the same commands and status lines.
+        var launcher = File.ReadAllText(RepoFile("scripts/LiveDemoLauncher/LiveDemoLauncher.csproj"));
+        var script = File.ReadAllText(RepoFile("scripts/live-demo.ps1"));
+
+        Assert.Contains(@"src\ReceiptExtractor.Api\LiveDemo\LiveControlProtocol.cs", launcher);
+        Assert.Contains("--LiveDemo:Control=true", script);
+    }
 }

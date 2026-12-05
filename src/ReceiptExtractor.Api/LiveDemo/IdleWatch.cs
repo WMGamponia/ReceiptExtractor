@@ -10,7 +10,7 @@ public enum IdleState { Fine, Warn, Stop }
 /// </summary>
 public sealed class IdleWatch(IOptions<LiveDemoOptions> options, TimeProvider time)
 {
-    public static readonly TimeSpan WarnBefore = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan WarnBefore = LiveControlProtocol.IdleWarning;
 
     private readonly Lock _lock = new();
     private DateTimeOffset _last = time.GetUtcNow();

@@ -17,6 +17,9 @@ public static class LiveControlProtocol
 
     public const string StatusPrefix = "@live-status ";
 
+    /// <summary>How long before an idle stop the service logs a warning and the window shows one.</summary>
+    public static readonly TimeSpan IdleWarning = TimeSpan.FromMinutes(5);
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static string Format(LiveStatusLine status) => StatusPrefix + JsonSerializer.Serialize(status, Json);
