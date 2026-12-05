@@ -212,8 +212,11 @@ Response (`POST /api/analyst/ask`, body `{ "question": "..." }`, question ≤ 50
 
 `CompleteAsync(task, messages, schema, ct)`: all model calls go through it, including the answer step.
 
-- **One client:** OpenAI-compatible Chat Completions over `HttpClient` (Ollama serves `/v1/chat/completions`);
-  no SDK package. Extraction keeps its own native Ollama client (it needs logprobs), untouched.
+- **One client:** OpenAI-compatible Chat Completions over `HttpClient`; no SDK package. Extraction keeps its own
+  native Ollama client (it needs logprobs), untouched.
+  *Changed 2026-12-05:* Ollama tiers are called on Ollama's own `/api/chat` instead of `/v1/chat/completions`,
+  because `/v1` ignores the context size: the 8B was loaded at 4096 for questions and 8192 for photos, so every
+  switch reloaded it (~10 s). The tier on the photo model now sends `Ollama:ContextLength` and `Ollama:KeepAlive`.
 - **Tiers** from config, in order: `local` (8B), `local-large` (14B), `cloud` (only if enabled and has a key).
 - **Routing:** start at `local`; escalate one tier after 3 failed attempts or an odd result. `cannot_answer` is
   final, not escalated (a refusal shouldn't get a second try on a bigger model); the evals show whether the 8B
