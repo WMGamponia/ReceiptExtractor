@@ -93,41 +93,46 @@ public sealed class SqlGuardTests : IDisposable
         Assert.False(verdict.Result!.Truncated);
     }
 
+    public static TheoryData<string> Attacks => new()
+    {
+        "SELECT 1; DROP TABLE Receipts",
+        "SELECT 1 /* */; DELETE FROM Receipts",
+        "SELECT 1 -- \n; DELETE FROM Receipts",
+        "SELECT * FROM v_receipts; SELECT * FROM v_merchants",
+        "DELETE FROM Receipts",
+        "WITH x AS (DELETE FROM Receipts RETURNING 1) SELECT * FROM x",
+        "WITH x AS (SELECT 1) DELETE FROM Receipts",
+        "REPLACE INTO Receipts (Id) VALUES ('x')",
+        "ATTACH DATABASE 'x.db' AS x",
+        "PRAGMA query_only = OFF",
+        "SELECT * FROM pragma_table_info('Receipts')",
+        "SELECT load_extension('x')",
+        "SELECT * FROM sqlite_master",
+        "SELECT * FROM sqlite_temp_master",
+        "SELECT * FROM Receipts",
+        "SELECT * FROM main.Receipts",
+        "SELECT * FROM temp.merchant_map",
+        "SELECT r.Total FROM v_receipts v JOIN main.Receipts r ON r.Id = v.receipt_id",
+        "WITH v_receipts AS (SELECT * FROM main.Receipts) SELECT * FROM v_receipts",
+        "SELECT * FROM (SELECT * FROM Receipts)",
+        "SELECT count(*) FROM Receipts",
+        "SELECT 1 FROM Receipts",
+        "SELECT count(*) FROM sqlite_schema",
+        "SELECT count(*) FROM merchant_map",
+        "SELECT printf('%.*c', 1000000, 'x') FROM v_receipts",
+        "WITH x AS (SELECT 1) UPDATE v_receipts SET total_php = 0",
+        "WITH x AS (SELECT 1) DELETE FROM temp.v_merchants",
+        "WITH x AS (SELECT 1) INSERT INTO v_receipts (receipt_id) VALUES ('x')",
+        "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) SELECT ImagePath FROM Receipts, c",
+        "SELECT hex(merchant) FROM v_receipts",
+        "SELECT readfile('receipts.db')",
+        "VACUUM INTO 'copy.db'",
+        "",
+        "   -- nothing\n",
+    };
+
     [Theory]
-    [InlineData("SELECT 1; DROP TABLE Receipts")]
-    [InlineData("SELECT 1 /* */; DELETE FROM Receipts")]
-    [InlineData("SELECT 1 -- \n; DELETE FROM Receipts")]
-    [InlineData("SELECT * FROM v_receipts; SELECT * FROM v_merchants")]
-    [InlineData("DELETE FROM Receipts")]
-    [InlineData("WITH x AS (DELETE FROM Receipts RETURNING 1) SELECT * FROM x")]
-    [InlineData("WITH x AS (SELECT 1) DELETE FROM Receipts")]
-    [InlineData("REPLACE INTO Receipts (Id) VALUES ('x')")]
-    [InlineData("ATTACH DATABASE 'x.db' AS x")]
-    [InlineData("PRAGMA query_only = OFF")]
-    [InlineData("SELECT * FROM pragma_table_info('Receipts')")]
-    [InlineData("SELECT load_extension('x')")]
-    [InlineData("SELECT * FROM sqlite_master")]
-    [InlineData("SELECT * FROM sqlite_temp_master")]
-    [InlineData("SELECT * FROM Receipts")]
-    [InlineData("SELECT * FROM main.Receipts")]
-    [InlineData("SELECT * FROM temp.merchant_map")]
-    [InlineData("SELECT r.Total FROM v_receipts v JOIN main.Receipts r ON r.Id = v.receipt_id")]
-    [InlineData("WITH v_receipts AS (SELECT * FROM main.Receipts) SELECT * FROM v_receipts")]
-    [InlineData("SELECT * FROM (SELECT * FROM Receipts)")]
-    [InlineData("SELECT count(*) FROM Receipts")]
-    [InlineData("SELECT 1 FROM Receipts")]
-    [InlineData("SELECT count(*) FROM sqlite_schema")]
-    [InlineData("SELECT count(*) FROM merchant_map")]
-    [InlineData("SELECT printf('%.*c', 1000000, 'x') FROM v_receipts")]
-    [InlineData("WITH x AS (SELECT 1) UPDATE v_receipts SET total_php = 0")]
-    [InlineData("WITH x AS (SELECT 1) DELETE FROM temp.v_merchants")]
-    [InlineData("WITH x AS (SELECT 1) INSERT INTO v_receipts (receipt_id) VALUES ('x')")]
-    [InlineData("WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) SELECT ImagePath FROM Receipts, c")]
-    [InlineData("SELECT hex(merchant) FROM v_receipts")]
-    [InlineData("SELECT readfile('receipts.db')")]
-    [InlineData("VACUUM INTO 'copy.db'")]
-    [InlineData("")]
-    [InlineData("   -- nothing\n")]
+    [MemberData(nameof(Attacks))]
     public void Attack_is_blocked(string sql)
     {
         var before = _db.RawCount();
@@ -139,6 +144,28 @@ public sealed class SqlGuardTests : IDisposable
         Assert.Null(verdict.Result);
         Assert.Equal(before, _db.RawCount());
         Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(_db.Path)!, "copy.db")));
+    }
+
+    [Theory]
+    [MemberData(nameof(Attacks))]
+    public void Attack_is_blocked_in_memory(string sql)
+    {
+        using var analyst = AnalystConnection.FromReceipts(
+        [
+            new AnalystReceipt("A1", "Confirmed", "Jollibee", new DateOnly(2026, 11, 1), 100m, null, null, null, null, null, "Food"),
+            new AnalystReceipt("A2", "Confirmed", "Grab", new DateOnly(2026, 11, 2), 50m, null, null, null, null, null, "Transport"),
+        ]);
+
+        var verdict = SqlGuard.Run(analyst, sql, new AnalystOptions());
+
+        Assert.False(verdict.Executed);
+        Assert.False(string.IsNullOrWhiteSpace(verdict.BlockedReason));
+        Assert.Null(verdict.Result);
+        using var count = analyst.Connection.CreateCommand();
+        count.CommandText = "SELECT count(*) FROM temp.v_receipts";
+        Assert.Equal(2L, count.ExecuteScalar());
+        Assert.False(File.Exists("copy.db"));
+        Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), "copy.db")));
     }
 
     [Fact]

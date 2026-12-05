@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -43,63 +44,128 @@ public sealed class AnalystConnection : IDisposable
         try
         {
             connection.Open();
-
-            var names = new List<string?>();
-            using (var read = connection.CreateCommand())
-            {
-                read.CommandText = "SELECT Merchant FROM main.Receipts WHERE Merchant IS NOT NULL";
-                using var reader = read.ExecuteReader();
-                while (reader.Read())
-                    names.Add(reader.GetString(0));
-            }
-
-            Execute(connection, "CREATE TEMP TABLE merchant_map (raw TEXT PRIMARY KEY, merchant TEXT NOT NULL)");
-            using (var transaction = connection.BeginTransaction())
-            {
-                using var insert = connection.CreateCommand();
-                insert.CommandText = "INSERT INTO temp.merchant_map (raw, merchant) VALUES ($raw, $merchant)";
-                var raw = insert.Parameters.Add("$raw", SqliteType.Text);
-                var merchant = insert.Parameters.Add("$merchant", SqliteType.Text);
-                foreach (var (name, display) in MerchantNames.Canonicalize(names))
-                {
-                    raw.Value = name;
-                    merchant.Value = display;
-                    insert.ExecuteNonQuery();
-                }
-                transaction.Commit();
-            }
-
-            Execute(connection, AnalystResources.ViewsSql);
-            Materialize(connection);
-
-            var unconfirmed = Count(connection,
-                "SELECT count(*) FROM main.Receipts WHERE Status IN ('Queued', 'Processing', 'Extracted', 'NeedsReview')");
-            var undated = Count(connection, "SELECT count(*) FROM main.Receipts WHERE Status = 'Confirmed' AND Date IS NULL");
-
-            var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "sqlite_schema", "sqlite_master", "sqlite_temp_schema", "sqlite_temp_master", "sqlite_sequence",
-            };
-            using (var read = connection.CreateCommand())
-            {
-                read.CommandText = "SELECT name FROM main.sqlite_schema WHERE type = 'table' UNION SELECT name FROM temp.sqlite_schema WHERE type = 'table'";
-                using var reader = read.ExecuteReader();
-                while (reader.Read())
-                    tables.Add(reader.GetString(0));
-            }
-
-            Execute(connection, "PRAGMA query_only = ON");
-            raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_LENGTH, MaxValueLength);
-            return new AnalystConnection(connection)
-            {
-                UnconfirmedCount = unconfirmed, UndatedCount = undated, TableNames = tables,
-            };
+            return Prepare(connection);
         }
         catch
         {
             connection.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The same connection built from receipts posted with the question instead of read from receipts.db: a private
+    /// in-memory database (no shared cache, no file) with a <c>main.Receipts</c> table holding the columns the views
+    /// read, then exactly the preparation <see cref="Open"/> does. Nothing outlives the connection.
+    /// </summary>
+    public static AnalystConnection FromReceipts(IReadOnlyList<AnalystReceipt> receipts)
+    {
+        var connection = new SqliteConnection("Data Source=:memory:");
+        try
+        {
+            connection.Open();
+            Execute(connection, """
+                CREATE TABLE main.Receipts (
+                  Id TEXT NOT NULL PRIMARY KEY, Status TEXT NOT NULL, Merchant TEXT, Date TEXT, Total TEXT,
+                  VatAmount TEXT, VatableSales TEXT, VatExemptSales TEXT, Discount TEXT, ServiceCharge TEXT,
+                  Category TEXT)
+                """);
+            using (var transaction = connection.BeginTransaction())
+            {
+                using var insert = connection.CreateCommand();
+                insert.CommandText = """
+                    INSERT INTO main.Receipts (Id, Status, Merchant, Date, Total, VatAmount, VatableSales,
+                      VatExemptSales, Discount, ServiceCharge, Category)
+                    VALUES ($id, $status, $merchant, $date, $total, $vat, $vatable, $exempt, $discount, $service,
+                      $category)
+                    """;
+                foreach (var name in new[] { "$id", "$status", "$merchant", "$date", "$total", "$vat", "$vatable",
+                             "$exempt", "$discount", "$service", "$category" })
+                    insert.Parameters.Add(name, SqliteType.Text);
+                foreach (var r in receipts)
+                {
+                    insert.Parameters["$id"].Value = r.Id;
+                    insert.Parameters["$status"].Value = r.Status;
+                    insert.Parameters["$merchant"].Value = (object?)r.Merchant ?? DBNull.Value;
+                    insert.Parameters["$date"].Value = r.Date is { } d
+                        ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : DBNull.Value;
+                    insert.Parameters["$total"].Value = Money(r.Total);
+                    insert.Parameters["$vat"].Value = Money(r.VatAmount);
+                    insert.Parameters["$vatable"].Value = Money(r.VatableSales);
+                    insert.Parameters["$exempt"].Value = Money(r.VatExemptSales);
+                    insert.Parameters["$discount"].Value = Money(r.Discount);
+                    insert.Parameters["$service"].Value = Money(r.ServiceCharge);
+                    insert.Parameters["$category"].Value = (object?)r.Category ?? DBNull.Value;
+                    insert.ExecuteNonQuery();
+                }
+                transaction.Commit();
+            }
+            return Prepare(connection);
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    // Money as EF Core writes it to SQLite: an invariant-culture decimal string.
+    private static object Money(decimal? value) =>
+        value is { } m ? m.ToString(CultureInfo.InvariantCulture) : DBNull.Value;
+
+    /// <summary>Everything after the connection is open: merchant map, views, counts, table names, lockdown.</summary>
+    private static AnalystConnection Prepare(SqliteConnection connection)
+    {
+        var names = new List<string?>();
+        using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "SELECT Merchant FROM main.Receipts WHERE Merchant IS NOT NULL";
+            using var reader = read.ExecuteReader();
+            while (reader.Read())
+                names.Add(reader.GetString(0));
+        }
+
+        Execute(connection, "CREATE TEMP TABLE merchant_map (raw TEXT PRIMARY KEY, merchant TEXT NOT NULL)");
+        using (var transaction = connection.BeginTransaction())
+        {
+            using var insert = connection.CreateCommand();
+            insert.CommandText = "INSERT INTO temp.merchant_map (raw, merchant) VALUES ($raw, $merchant)";
+            var raw = insert.Parameters.Add("$raw", SqliteType.Text);
+            var merchant = insert.Parameters.Add("$merchant", SqliteType.Text);
+            foreach (var (name, display) in MerchantNames.Canonicalize(names))
+            {
+                raw.Value = name;
+                merchant.Value = display;
+                insert.ExecuteNonQuery();
+            }
+            transaction.Commit();
+        }
+
+        Execute(connection, AnalystResources.ViewsSql);
+        Materialize(connection);
+
+        var unconfirmed = Count(connection,
+            "SELECT count(*) FROM main.Receipts WHERE Status IN ('Queued', 'Processing', 'Extracted', 'NeedsReview')");
+        var undated = Count(connection, "SELECT count(*) FROM main.Receipts WHERE Status = 'Confirmed' AND Date IS NULL");
+
+        var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "sqlite_schema", "sqlite_master", "sqlite_temp_schema", "sqlite_temp_master", "sqlite_sequence",
+        };
+        using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "SELECT name FROM main.sqlite_schema WHERE type = 'table' UNION SELECT name FROM temp.sqlite_schema WHERE type = 'table'";
+            using var reader = read.ExecuteReader();
+            while (reader.Read())
+                tables.Add(reader.GetString(0));
+        }
+
+        Execute(connection, "PRAGMA query_only = ON");
+        raw.sqlite3_limit(connection.Handle, raw.SQLITE_LIMIT_LENGTH, MaxValueLength);
+        return new AnalystConnection(connection)
+        {
+            UnconfirmedCount = unconfirmed, UndatedCount = undated, TableNames = tables,
+        };
     }
 
     public void Dispose() => Connection.Dispose();
