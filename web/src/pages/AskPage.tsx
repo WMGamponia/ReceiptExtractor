@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { ANALYST_EXAMPLES, api, IS_DEMO, type AnalystAnswer, type AnalystUsage } from '../api'
-import { analystBadge, answerParagraphs } from '../ask'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { ANALYST_EXAMPLES, api, IS_DEMO, type AnalystAnswer, type AnalystUsage, type AnswerReceipts } from '../api'
+import {
+  analystBadge, answerParagraphs, canSort, initialSort, nextSort, RECEIPTS_PAGE, receiptsSummary, sortItems,
+  type ReceiptSort,
+} from '../ask'
 import { ErrorBox } from '../components'
+import { formatDate } from '../format'
 import { AskExamplesLabel, LiveAskNotice } from '../demo/DemoParts'
 
 const MAX_LENGTH = 500 // AnalystService.MaxQuestionLength
@@ -144,6 +149,8 @@ function Answer({ answer }: { answer: AnalystAnswer }) {
         </div>
       )}
 
+      {answer.receipts && <ReceiptsBehind key={answer.sql ?? ''} receipts={answer.receipts} />}
+
       {answer.sql && (
         <details className="ask-sql">
           <summary>SQL</summary>
@@ -153,6 +160,67 @@ function Answer({ answer }: { answer: AnalystAnswer }) {
 
       {(answer.model || answer.latencyMs > 0) && <span className="badge ask-badge">{analystBadge(answer)}</span>}
     </div>
+  )
+}
+
+/** The receipts behind an answer: collapsed, 25 at a time, sortable in the browser when the whole list is here. */
+function ReceiptsBehind({ receipts }: { receipts: AnswerReceipts }) {
+  const [shown, setShown] = useState(RECEIPTS_PAGE)
+  const [sort, setSort] = useState<ReceiptSort>(() => initialSort(receipts))
+  const sortable = canSort(receipts)
+  const items = useMemo(
+    () => (sortable ? sortItems(receipts.items, sort) : receipts.items),
+    [receipts.items, sort, sortable],
+  )
+  const more = receipts.count - receipts.items.length
+  const pick = (key: ReceiptSort['key']) => {
+    setSort((current) => nextSort(current, key))
+    setShown(RECEIPTS_PAGE)
+  }
+  const arrow = (key: ReceiptSort['key']) => (sort.key === key ? (sort.dir === 'desc' ? ' ↓' : ' ↑') : '')
+
+  return (
+    <details className="ask-sql ask-receipts">
+      <summary>{receiptsSummary(receipts)}</summary>
+      {sortable && receipts.items.length > 1 && (
+        <div className="ask-receipts-sort" role="group" aria-label="Sort the receipts">
+          {(['date', 'amount'] as const).map((key) => (
+            <button key={key} type="button" className={sort.key === key ? 'tab tab-active' : 'tab'}
+              aria-pressed={sort.key === key} onClick={() => pick(key)}>
+              {key === 'date' ? 'Date' : 'Amount'}
+              {arrow(key)}
+            </button>
+          ))}
+        </div>
+      )}
+      {!sortable && receipts.order !== 'newest' && (
+        <p className="muted small-print">{receipts.order === 'largest' ? 'Largest first' : 'Smallest first'}</p>
+      )}
+      <div className="ask-table-wrap">
+        <table className="ask-table">
+          <tbody>
+            {items.slice(0, shown).map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <Link to={`/receipts/${r.id}`}>{formatDate(r.date)}</Link>
+                </td>
+                <td>{r.merchant ?? '(no merchant)'}</td>
+                <td>{r.category ?? ''}</td>
+                <td>{r.value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {shown < items.length && (
+        <button type="button" className="small" onClick={() => setShown((n) => n + RECEIPTS_PAGE)}>
+          Show {Math.min(RECEIPTS_PAGE, items.length - shown)} more
+        </button>
+      )}
+      {shown >= items.length && more > 0 && (
+        <p className="muted small-print">and {more.toLocaleString('en-US')} more</p>
+      )}
+    </details>
   )
 }
 

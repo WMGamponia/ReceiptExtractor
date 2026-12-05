@@ -117,3 +117,37 @@ describe('reviewLines', () => {
   it.each(reviewCases.cases)('$unconfirmed waiting, $undated undated', ({ unconfirmed, undated, text }) =>
     expect(reviewLines(unconfirmed, undated)).toBe(text))
 })
+
+describe('the receipts behind a demo answer', () => {
+  it('lists last month newest first, adding up to the answer', () => {
+    const r = ask('How much did I spend last month?').receipts!
+    expect(r).toMatchObject({ count: 4, measure: 'total_php', sum: '₱3,780.50', order: 'newest' })
+    expect(r.items.map((i) => i.date)).toEqual(['2026-11-30', '2026-11-15', '2026-11-10', '2026-11-03'])
+    expect(r.items[0]).toMatchObject({ merchant: 'Jollibee', category: 'Food', value: '₱150.50' })
+  })
+
+  it('lists the receipts behind the category breakdown', () => {
+    const r = ask('Break down my spending by category last month').receipts!
+    expect(r).toMatchObject({ count: 4, sum: '₱3,780.50' })
+  })
+
+  it('lists this year’s food receipts for the Filipino example', () => {
+    const r = ask('Magkano ang ginastos ko sa pagkain ngayong taon?').receipts!
+    expect(r).toMatchObject({ count: 3, sum: '₱700.50' })
+  })
+
+  it('has no list for a ranking or for nothing found', () => {
+    expect(ask('What are my top 5 merchants by spending?').receipts).toBeNull()
+    expect(ask('How much did I spend last month?', []).receipts).toBeNull()
+    expect(ask('Who will win the election?').receipts).toBeNull()
+  })
+
+  it('sends at most 200 receipts, counting all of them', () => {
+    const many = Array.from({ length: 250 }, (_, i) =>
+      receipt(`Shop ${i}`, `2026-11-${String((i % 30) + 1).padStart(2, '0')}`, 10))
+    const r = ask('How much did I spend last month?', many).receipts!
+    expect(r.count).toBe(250)
+    expect(r.items).toHaveLength(200)
+    expect(r.sum).toBe('₱2,500.00')
+  })
+})
