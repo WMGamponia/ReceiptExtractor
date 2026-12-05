@@ -60,6 +60,7 @@ public sealed class AnalystOptions
                 return $"The {name} tier's BaseUrl must be an http(s) URL (got '{tier.BaseUrl}').";
             if (string.IsNullOrWhiteSpace(tier.Model)) return $"The {name} tier needs a Model.";
             if (tier.TimeoutSeconds is < 1 or > 600) return $"The {name} tier's TimeoutSeconds must be 1-600.";
+            if (tier.ContextLength is < 1) return $"The {name} tier's ContextLength must be positive.";
         }
         return null;
     }
@@ -88,8 +89,22 @@ public sealed class LlmTierOptions
     /// <summary>Sent as "reasoning_effort" when set: "none" stops qwen3 from thinking before it answers.</summary>
     public string? ReasoningEffort { get; set; }
 
-    /// <summary>"local" for Ollama tiers (errors say to start Ollama); a cloud tier names its provider.</summary>
+    /// <summary>
+    /// "local" for Ollama tiers (errors say to start Ollama; called on Ollama's own /api/chat); a cloud tier names its
+    /// provider (called on the OpenAI-compatible /chat/completions).
+    /// </summary>
     public string Provider { get; set; } = "local";
+
+    public bool IsOllama => Provider == "local";
+
+    /// <summary>
+    /// Ollama tiers only: the context size to load the model with (num_ctx); empty means Ollama's default. The tier
+    /// running the photo model takes Ollama:ContextLength, so switching between photos and questions reloads nothing.
+    /// </summary>
+    public int? ContextLength { get; set; }
+
+    /// <summary>Ollama tiers only: how long the model stays loaded after a call; the photo model's tier takes Ollama:KeepAlive.</summary>
+    public string? KeepAlive { get; set; }
 }
 
 public sealed class ModelPrice

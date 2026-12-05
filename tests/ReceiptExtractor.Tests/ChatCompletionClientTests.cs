@@ -6,10 +6,11 @@ using ReceiptExtractor.Api.Analyst;
 
 namespace ReceiptExtractor.Tests;
 
-/// <summary>The analyst's OpenAI-compatible chat client: request shape, answer parsing and clear errors.</summary>
+/// <summary>The analyst's chat client: request shape (OpenAI for cloud tiers, Ollama's own for local ones), answer parsing and clear errors.</summary>
 public sealed class ChatCompletionClientTests
 {
     private const string Hi = """{"choices":[{"message":{"content":"hi"}}],"usage":{"prompt_tokens":12,"completion_tokens":3}}""";
+    private const string OllamaHi = """{"model":"qwen3-vl:8b-instruct","message":{"role":"assistant","content":"hi"},"done":true,"prompt_eval_count":12,"eval_count":3}""";
 
     private sealed class StubHandler : HttpMessageHandler
     {
@@ -40,6 +41,11 @@ public sealed class ChatCompletionClientTests
         BaseUrl = "http://ollama:11434/v1", Model = "qwen3-vl:8b-instruct", ApiKey = key, TimeoutSeconds = timeout,
     };
 
+    private static LlmTierOptions Cloud(string? key = null) => new()
+    {
+        BaseUrl = "https://cloud.example/v1", Model = "big-model", ApiKey = key, Provider = "cloudco",
+    };
+
     private static readonly ChatMessage[] Messages = [new("system", "be brief"), new("user", "total?")];
 
     private static Task<ChatCompletion> Call(StubHandler handler, LlmTierOptions? tier = null, JsonElement? schema = null,
@@ -52,12 +58,12 @@ public sealed class ChatCompletionClientTests
         var handler = new StubHandler();
         var schema = JsonDocument.Parse("""{"type":"object"}""").RootElement;
 
-        await Call(handler, schema: schema);
+        await Call(handler, Cloud(), schema: schema);
 
         Assert.Equal(HttpMethod.Post, handler.Method);
-        Assert.Equal("http://ollama:11434/v1/chat/completions", handler.Uri!.ToString());
+        Assert.Equal("https://cloud.example/v1/chat/completions", handler.Uri!.ToString());
         var body = JsonDocument.Parse(handler.Body!).RootElement;
-        Assert.Equal("qwen3-vl:8b-instruct", body.GetProperty("model").GetString());
+        Assert.Equal("big-model", body.GetProperty("model").GetString());
         var messages = body.GetProperty("messages").EnumerateArray().ToList();
         Assert.Equal(["system", "user"], messages.Select(m => m.GetProperty("role").GetString()));
         Assert.Equal(["be brief", "total?"], messages.Select(m => m.GetProperty("content").GetString()));
@@ -67,18 +73,99 @@ public sealed class ChatCompletionClientTests
         Assert.Equal("json_schema", format.GetProperty("type").GetString());
         Assert.Equal("answer", format.GetProperty("json_schema").GetProperty("name").GetString());
         Assert.Equal("object", format.GetProperty("json_schema").GetProperty("schema").GetProperty("type").GetString());
+        Assert.False(body.TryGetProperty("options", out _));
+        Assert.False(body.TryGetProperty("keep_alive", out _));
+    }
+
+    [Fact]
+    public async Task Sends_ollama_native_chat_request_for_a_local_tier()
+    {
+        var handler = new StubHandler { Answer = OllamaHi };
+        var schema = JsonDocument.Parse("""{"type":"object"}""").RootElement;
+        var tier = Tier();
+        tier.ContextLength = 8192;
+        tier.KeepAlive = "10m";
+
+        await Call(handler, tier, schema);
+
+        Assert.Equal(HttpMethod.Post, handler.Method);
+        Assert.Equal("http://ollama:11434/api/chat", handler.Uri!.ToString());
+        var body = JsonDocument.Parse(handler.Body!).RootElement;
+        Assert.Equal(["model", "messages", "stream", "options", "keep_alive", "format"],
+            body.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("qwen3-vl:8b-instruct", body.GetProperty("model").GetString());
+        var messages = body.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal(["system", "user"], messages.Select(m => m.GetProperty("role").GetString()));
+        Assert.Equal(["be brief", "total?"], messages.Select(m => m.GetProperty("content").GetString()));
+        Assert.False(body.GetProperty("stream").GetBoolean());
+        Assert.Equal("""{"temperature":0,"num_ctx":8192}""", body.GetProperty("options").GetRawText());
+        Assert.Equal("10m", body.GetProperty("keep_alive").GetString());
+        Assert.Equal("""{"type":"object"}""", body.GetProperty("format").GetRawText());
+    }
+
+    [Fact]
+    public async Task Ollama_request_leaves_out_what_the_tier_does_not_set()
+    {
+        var handler = new StubHandler { Answer = OllamaHi };
+
+        await Call(handler);
+
+        var body = JsonDocument.Parse(handler.Body!).RootElement;
+        Assert.Equal("""{"temperature":0}""", body.GetProperty("options").GetRawText());
+        Assert.False(body.TryGetProperty("keep_alive", out _));
+        Assert.False(body.TryGetProperty("format", out _));
+        Assert.False(body.TryGetProperty("think", out _));
+    }
+
+    [Theory]
+    [InlineData("none", "false")]
+    [InlineData("low", "\"low\"")]
+    public async Task Ollama_reasoning_effort_becomes_think(string effort, string think)
+    {
+        var handler = new StubHandler { Answer = OllamaHi };
+        var tier = Tier();
+        tier.ReasoningEffort = effort;
+
+        await Call(handler, tier);
+
+        Assert.Equal(think, JsonDocument.Parse(handler.Body!).RootElement.GetProperty("think").GetRawText());
+    }
+
+    [Theory]
+    [InlineData("http://ollama:11434/v1", "http://ollama:11434/api/chat")]
+    [InlineData("http://ollama:11434/v1/", "http://ollama:11434/api/chat")]
+    [InlineData("http://ollama:11434", "http://ollama:11434/api/chat")]
+    public void Ollama_chat_url_drops_v1(string baseUrl, string expected)
+    {
+        Assert.Equal(expected, ChatCompletionClient.OllamaChatUrl(new LlmTierOptions { BaseUrl = baseUrl }));
+    }
+
+    [Fact]
+    public async Task Reads_ollama_content_and_usage()
+    {
+        Assert.Equal(new ChatCompletion("hi", 12, 3), await Call(new StubHandler { Answer = OllamaHi }));
+    }
+
+    [Theory]
+    [InlineData("""{"message":{"role":"assistant","content":""}}""")]
+    [InlineData("""{"error":"boom"}""")]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    public async Task Empty_ollama_answer_is_an_llm_exception(string answer)
+    {
+        await Assert.ThrowsAsync<LlmException>(() => Call(new StubHandler { Answer = answer }));
     }
 
     [Fact]
     public async Task Trailing_slash_in_base_url_is_tolerated()
     {
         var handler = new StubHandler();
-        var tier = Tier();
+        var tier = Cloud();
         tier.BaseUrl += "/";
 
         await Call(handler, tier);
 
-        Assert.Equal("http://ollama:11434/v1/chat/completions", handler.Uri!.ToString());
+        Assert.Equal("https://cloud.example/v1/chat/completions", handler.Uri!.ToString());
     }
 
     [Fact]
@@ -86,7 +173,7 @@ public sealed class ChatCompletionClientTests
     {
         var handler = new StubHandler();
 
-        await Call(handler);
+        await Call(handler, Cloud());
 
         Assert.False(JsonDocument.Parse(handler.Body!).RootElement.TryGetProperty("response_format", out _));
     }
@@ -95,24 +182,24 @@ public sealed class ChatCompletionClientTests
     public async Task Api_key_goes_in_the_bearer_header()
     {
         var withKey = new StubHandler();
-        await Call(withKey, Tier(key: "k"));
+        await Call(withKey, Cloud(key: "k"));
         Assert.Equal("Bearer k", withKey.Authorization);
 
         var without = new StubHandler();
-        await Call(without);
+        await Call(without, Cloud());
         Assert.Null(without.Authorization);
     }
 
     [Fact]
     public async Task Reads_content_and_usage()
     {
-        Assert.Equal(new ChatCompletion("hi", 12, 3), await Call(new StubHandler()));
+        Assert.Equal(new ChatCompletion("hi", 12, 3), await Call(new StubHandler(), Cloud()));
     }
 
     [Fact]
     public async Task Missing_usage_counts_zero_tokens()
     {
-        var result = await Call(new StubHandler { Answer = """{"choices":[{"message":{"content":"hi"}}]}""" });
+        var result = await Call(new StubHandler { Answer = """{"choices":[{"message":{"content":"hi"}}]}""" }, Cloud());
 
         Assert.Equal(new ChatCompletion("hi", 0, 0), result);
     }
@@ -124,7 +211,7 @@ public sealed class ChatCompletionClientTests
     [InlineData("not json")]
     public async Task Empty_answer_is_an_llm_exception(string answer)
     {
-        await Assert.ThrowsAsync<LlmException>(() => Call(new StubHandler { Answer = answer }));
+        await Assert.ThrowsAsync<LlmException>(() => Call(new StubHandler { Answer = answer }, Cloud()));
     }
 
     [Fact]
@@ -218,13 +305,13 @@ public sealed class ChatCompletionClientTests
     public async Task Body_sends_reasoning_effort_only_when_set()
     {
         var with = new StubHandler();
-        var tier = Tier();
+        var tier = Cloud();
         tier.ReasoningEffort = "none";
         await Call(with, tier);
         Assert.Equal("none", JsonDocument.Parse(with.Body!).RootElement.GetProperty("reasoning_effort").GetString());
 
         var without = new StubHandler();
-        await Call(without);
+        await Call(without, Cloud());
         Assert.False(JsonDocument.Parse(without.Body!).RootElement.TryGetProperty("reasoning_effort", out _));
     }
 
@@ -233,7 +320,7 @@ public sealed class ChatCompletionClientTests
     [InlineData("\"hi\"")]
     public async Task Non_object_body_is_an_LlmException(string answer)
     {
-        var error = await Assert.ThrowsAsync<LlmException>(() => Call(new StubHandler { Answer = answer }));
+        var error = await Assert.ThrowsAsync<LlmException>(() => Call(new StubHandler { Answer = answer }, Cloud()));
 
         Assert.Equal("The model server's answer wasn't JSON.", error.Message);
     }
@@ -247,6 +334,7 @@ public sealed class ChatCompletionClientTests
 
         var tier = Tier();
         tier.Provider = "openai";
+        tier.BaseUrl = "https://cloud.example/v1";
         var cloud = await Assert.ThrowsAsync<LlmUnavailableException>(
             () => Call(new StubHandler { Throw = new HttpRequestException("refused") }, tier));
         Assert.Equal("The openai model server couldn't be reached.", cloud.Message);
