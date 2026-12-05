@@ -37,6 +37,8 @@ public static class AnalystServices
         services.AddSingleton(sp => new AnalystCache(sp.GetRequiredService<IOptions<AnalystOptions>>().Value.LogPath,
             sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IOptions<AnalystOptions>>(),
             sp.GetRequiredService<ILogger<AnalystCache>>()));
+        services.AddSingleton<IAnalystCache>(sp => sp.GetRequiredService<AnalystCache>());
+        services.AddSingleton<ILlmCallLog>(sp => sp.GetRequiredService<LlmCallLog>());
         services.AddSingleton<LlmGateway>();
         services.AddSingleton<ILlmGateway>(sp => sp.GetRequiredService<LlmGateway>());
         services.AddSingleton<AnalystService>();

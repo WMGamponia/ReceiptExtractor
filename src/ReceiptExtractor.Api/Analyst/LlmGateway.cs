@@ -14,7 +14,7 @@ public sealed record LlmResult(string Content, string Tier, string Provider, str
 /// Every analyst model call goes through here: picks the tier's endpoint, prices the call and logs it (success or
 /// failure) to the call log with its routing reason. Which tier to call is AnalystService's decision.
 /// </summary>
-public sealed class LlmGateway(ChatCompletionClient client, LlmCallLog log, IOptions<AnalystOptions> options,
+public sealed class LlmGateway(ChatCompletionClient client, ILlmCallLog log, IOptions<AnalystOptions> options,
     TimeProvider time) : ILlmGateway
 {
     public async Task<LlmResult> CompleteAsync(LlmRequest request, CancellationToken ct)

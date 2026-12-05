@@ -63,7 +63,8 @@ public sealed class AnalystEndpointsTests : IAsyncLifetime
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<ILlmGateway>(_gateway);
         builder.Services.AddSingleton(new LlmCallLog(AnalystDb, NullLogger<LlmCallLog>.Instance));
-        builder.Services.AddSingleton(new AnalystCache(AnalystDb, time, settings, NullLogger<AnalystCache>.Instance));
+        builder.Services.AddSingleton<ILlmCallLog>(sp => sp.GetRequiredService<LlmCallLog>());
+        builder.Services.AddSingleton<IAnalystCache>(new AnalystCache(AnalystDb, time, settings, NullLogger<AnalystCache>.Instance));
         builder.Services.AddSingleton<AnalystService>();
         builder.Services.AddSingleton(new ReceiptsDatabase(_db.Path));
         _app = builder.Build();

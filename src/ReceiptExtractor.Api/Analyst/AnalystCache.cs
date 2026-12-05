@@ -19,7 +19,7 @@ public sealed record CachedSql(string Sql, string? Interpretation, string Tier, 
 /// written is a miss (logged as a warning), never an error.
 /// </summary>
 public sealed partial class AnalystCache(string path, TimeProvider time, IOptions<AnalystOptions> options,
-    ILogger<AnalystCache> logger)
+    ILogger<AnalystCache> logger) : IAnalystCache
 {
     private readonly Lock _lock = new();
     private bool _opened;

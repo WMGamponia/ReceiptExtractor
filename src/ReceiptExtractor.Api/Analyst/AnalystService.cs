@@ -25,7 +25,7 @@ public sealed record AnalystAnswer(string Answer, string? Sql, IReadOnlyList<str
 /// (nothing found only once), and a refusal is final. The answer is always written by the local tier.
 /// </summary>
 public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOptions<AnalystOptions> options,
-    AnalystCache cache, LlmCallLog log)
+    IAnalystCache cache, ILlmCallLog log)
 {
     public const int MaxQuestionLength = 500;
     public const int MaxAttempts = 3;
