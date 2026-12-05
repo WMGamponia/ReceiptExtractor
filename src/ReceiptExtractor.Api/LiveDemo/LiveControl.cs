@@ -13,7 +13,7 @@ public sealed class LiveControlIo(TextReader input, TextWriter output)
 /// crashed) stops the service, so the script turns Funnel off. There is no HTTP way in: Funnel delivers visitors from
 /// this PC's loopback, so a "local only" endpoint would be public.
 /// </summary>
-public sealed class LiveControl(LiveControlIo io, ReadGate gate, VisitorLimits visitors, IHostApplicationLifetime lifetime, ILogger<LiveControl> log)
+public sealed class LiveControl(LiveControlIo io, ReadGate gate, VisitorLimits visitors, LiveStatusReporter status, IHostApplicationLifetime lifetime, ILogger<LiveControl> log)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -43,17 +43,20 @@ public sealed class LiveControl(LiveControlIo io, ReadGate gate, VisitorLimits v
                 case LiveControlProtocol.ResetRun:
                     gate.ResetBudgets();
                     log.LogInformation("Run limits reset from the window");
+                    status.Write();
                     break;
                 case LiveControlProtocol.ResetVisitors:
                     visitors.Reset();
                     log.LogInformation("Visitor limits reset from the window");
+                    status.Write();
                     break;
                 case LiveControlProtocol.Stop:
                     log.LogInformation("Stopping, from the window.");
                     lifetime.StopApplication();
                     return;
                 case LiveControlProtocol.Status:
-                    break; // status lines come with the idle watch
+                    status.Write();
+                    break;
                 case "":
                     break;
                 default:

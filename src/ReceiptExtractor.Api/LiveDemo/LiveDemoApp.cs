@@ -38,6 +38,9 @@ public static class LiveDemoApp
         builder.Services.AddOllamaExtractor(builder.Configuration);
         builder.Services.AddSingleton<ReadGate>();
         builder.Services.AddSingleton<VisitorLimits>();
+        builder.Services.AddSingleton<IdleWatch>();
+        builder.Services.AddSingleton<LiveStatusReporter>();
+        builder.Services.AddHostedService<LiveIdleStop>();
         builder.Services.AddLiveAnalyst(builder.Configuration);
         builder.Services.AddSingleton(new LiveControlIo(Console.In, Console.Out));
         if (options.Control)
@@ -68,6 +71,23 @@ public static class LiveDemoApp
         var app = builder.Build();
         app.UseForwardedHeaders();
         app.UseCors();
+        // A photo or question arriving (refused ones too) is someone using the demo; /api/live is just a tab open.
+        app.Use(async (http, next) =>
+        {
+            var work = HttpMethods.IsPost(http.Request.Method)
+                && (http.Request.Path == "/api/extract" || http.Request.Path == LiveDemoEndpoints.AskPath);
+            if (work)
+                http.RequestServices.GetRequiredService<IdleWatch>().Touch();
+            try
+            {
+                await next(http);
+            }
+            finally
+            {
+                if (work)
+                    http.RequestServices.GetRequiredService<LiveStatusReporter>().Write();
+            }
+        });
         app.UseRateLimiter();
         // The visitor's hourly limit, before the handler takes in the photo or question (after the "busy" upload
         // limiter, so a busy refusal doesn't use up a visitor's count).
@@ -97,8 +117,12 @@ public static class LiveDemoApp
             var model = app.Services.GetRequiredService<IOptions<OllamaOptions>>().Value.Model;
             Console.WriteLine();
             Console.WriteLine($"  Live demo: reading photos with {model}, at most {options.Budget}, and answering at most " +
-                $"{options.QuestionBudget} questions; stops at {DateTime.Now + options.StopAfter:HH:mm}.");
+                $"{options.QuestionBudget} questions; stops at {DateTime.Now + options.StopAfter:HH:mm}" +
+                (options.IdleStop > TimeSpan.Zero ? $", or after {options.IdleStop.TotalMinutes:0.#} minutes with nobody using it." : "."));
             Console.WriteLine();
+
+            app.Services.GetRequiredService<IdleWatch>().Touch(); // the quiet time counts from the start
+            app.Services.GetRequiredService<LiveStatusReporter>().Write();
 
             var stop = new Timer(_ => app.Lifetime.StopApplication(), null, options.StopAfter, Timeout.InfiniteTimeSpan);
             app.Lifetime.ApplicationStopping.Register(stop.Dispose);

@@ -15,19 +15,29 @@ public sealed partial class LiveDemoTests
 {
     private readonly LineFeed _input = new();
     private readonly StringWriter _output = new();
+    private TextWriter? _syncOutput;
     private readonly CapturingLogs _logs = new();
 
     private async Task StartControlled(params string[] settings)
     {
         _configure += b =>
         {
-            b.Services.AddSingleton(new LiveControlIo(_input, TextWriter.Synchronized(_output)));
+            b.Services.AddSingleton(new LiveControlIo(_input, _syncOutput = TextWriter.Synchronized(_output)));
             b.Logging.AddProvider(_logs);
         };
         await Start(["--LiveDemo:Control=true", .. settings]);
     }
 
     private bool Logged(string text) => _logs.Entries.Any(e => e.Message.Contains(text, StringComparison.Ordinal));
+
+    /// <summary>Every line written to stdout so far.</summary>
+    private string[] Output()
+    {
+        lock (_syncOutput ?? _output) // SyncTextWriter locks on itself
+            return _output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private LiveStatusLine[] Statuses() => [.. Output().Select(LiveControlProtocol.TryParse).OfType<LiveStatusLine>()];
 
     private bool Stopping => _app!.Lifetime.ApplicationStopping.IsCancellationRequested;
 
@@ -126,6 +136,87 @@ public sealed partial class LiveDemoTests
         }
 
         Assert.Equal(HttpStatusCode.OK, (await Send(visitor: "203.0.113.9")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Status_command_writes_a_status_line()
+    {
+        await StartControlled("--LiveDemo:Budget=7", "--LiveDemo:QuestionBudget=5");
+        await WaitFor(() => Statuses().Length == 1); // on start
+        var expectedStop = DateTimeOffset.Now + TimeSpan.FromHours(3);
+
+        _input.Write(LiveControlProtocol.Status);
+        await WaitFor(() => Statuses().Length == 2);
+
+        var status = Statuses()[^1];
+        Assert.Equal((7, 7, 5, 5, 0, 0), (status.ReadsLeft, status.Reads, status.QuestionsLeft, status.Questions, status.AtLimit, status.InLine));
+        Assert.InRange(status.StopAt, expectedStop - TimeSpan.FromMinutes(1), expectedStop + TimeSpan.FromMinutes(1));
+        Assert.NotNull(status.IdleStopAt);
+    }
+
+    [Fact]
+    public async Task Status_line_after_each_request_and_reset()
+    {
+        await StartControlled("--LiveDemo:Budget=3");
+        await WaitFor(() => Statuses().Length == 1);
+
+        Assert.Equal(HttpStatusCode.OK, (await Send()).StatusCode);
+        await WaitFor(() => Statuses()[^1].ReadsLeft == 2);
+
+        _input.Write(LiveControlProtocol.ResetRun);
+        await WaitFor(() => Statuses()[^1].ReadsLeft == 3);
+    }
+
+    [Fact]
+    public async Task Status_line_has_counts_only()
+    {
+        await StartControlled();
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(visitor: "203.0.113.7")).StatusCode);
+        await WaitFor(() => Statuses().Length >= 2);
+
+        var code = _logs.Entries.Single(e => e.Message.StartsWith("Read a")).Values["Visitor"]!.ToString()!;
+        var statusLines = Output().Where(l => l.StartsWith(LiveControlProtocol.StatusPrefix)).ToList();
+        Assert.NotEmpty(statusLines);
+        Assert.DoesNotContain(statusLines, l => l.Contains("203.0.113.7") || l.Contains(code) || l.Contains("Bayanihan")
+            || l.Contains("1124.46"));
+    }
+
+    [Fact]
+    public async Task No_status_lines_without_control()
+    {
+        _configure += b => b.Services.AddSingleton(new LiveControlIo(new ThrowingReader(), _output));
+        await Start();
+
+        Assert.Equal(HttpStatusCode.OK, (await Send()).StatusCode);
+        await Task.Delay(200);
+
+        Assert.Empty(_output.ToString());
+    }
+
+    [Fact]
+    public async Task Stops_itself_when_nobody_uses_it()
+    {
+        await Start("--LiveDemo:IdleStop=00:00:00.4");
+
+        await WaitFor(() => Stopping);
+    }
+
+    [Fact]
+    public async Task A_refused_request_counts_as_use_and_live_does_not()
+    {
+        await Start("--LiveDemo:IdleStop=00:01:00", "--LiveDemo:PerVisitorPerHour=1");
+        var idle = _app!.Services.GetRequiredService<IdleWatch>();
+        Assert.Equal(HttpStatusCode.OK, (await Send()).StatusCode);
+        var afterRead = idle.StopAt!.Value;
+
+        await Task.Delay(50);
+        (await _http.GetAsync("/api/live")).EnsureSuccessStatusCode();
+        Assert.Equal(afterRead, idle.StopAt);
+
+        await Task.Delay(50);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Send()).StatusCode);
+        Assert.True(idle.StopAt > afterRead);
     }
 
     [Fact]
