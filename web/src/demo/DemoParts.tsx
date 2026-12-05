@@ -20,7 +20,7 @@ function useLiveStatus(): LiveStatus | null {
 }
 
 /** True while the author's PC will answer questions too (checked once on mount). */
-export function useLiveAsks(): boolean {
+function useLiveAsks(): boolean {
   const [on, setOn] = useState(false)
   useEffect(() => {
     let current = true
@@ -36,12 +36,20 @@ export function useLiveAsks(): boolean {
 
 /** Above the Ask page's question box while questions go to the author's PC. */
 export function LiveAskNotice() {
+  const live = useLiveAsks()
+  if (!live) return null
   return (
     <p className="live-note" role="status">
       While the author's PC is on, your question and your demo receipts' fields are sent there to answer it; nothing is
       kept.
     </p>
   )
+}
+
+/** The label before the Ask page's example questions. */
+export function AskExamplesLabel() {
+  const live = useLiveAsks()
+  return <span className="muted">{live ? 'Any question works. Or try:' : 'Try:'}</span>
 }
 
 export function DemoBanner() {

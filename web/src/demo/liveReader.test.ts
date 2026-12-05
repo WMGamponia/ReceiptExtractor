@@ -187,6 +187,15 @@ describe('createLiveReader', () => {
       expect(fetchFn).toHaveBeenCalledTimes(1)
     })
 
+    it('a 200 that is not JSON is reported as offline, and remembered', async () => {
+      const fetchFn = vi.fn<typeof fetch>(async () => new Response('<html>Funnel</html>', { status: 200 }))
+      const live = createLiveReader(BASE, fetchFn)!
+
+      await expect(live.ask('q', RECEIPTS, '2026-12-05')).rejects.toThrow(WENT_OFFLINE)
+      expect(await live.status()).toBeNull()
+      expect(fetchFn).toHaveBeenCalledTimes(1)
+    })
+
     it('a stopped service is reported as offline', async () => {
       const live = createLiveReader(BASE, vi.fn<typeof fetch>(async () => new Response('Bad Gateway', { status: 502 })))!
       await expect(live.ask('q', RECEIPTS, '2026-12-05')).rejects.toThrow(WENT_OFFLINE)

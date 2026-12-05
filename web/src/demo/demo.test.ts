@@ -221,6 +221,43 @@ describe('demoApi with the live demo', () => {
     expect(saved.corrections[0]).toMatch(/^total: /)
   })
 
+  it('keeps the confirm rules the PC enforces on questions: a long merchant is refused', async () => {
+    const pending = fakePc()
+    const r = await demoApi.uploadReceipt(photo())
+    pending[0].onStart()
+    pending[0].resolve(READING)
+    await flush()
+    const read = await demoApi.getReceipt(r.id)
+
+    await expect(demoApi.confirmReceipt(r.id, { ...read, merchant: 'x'.repeat(201) })).rejects.toMatchObject({
+      status: 400,
+      fieldErrors: { merchant: ['Merchant names can be at most 200 characters.'] },
+    })
+    const ok = await demoApi.confirmReceipt(r.id, { ...read, merchant: `  ${'x'.repeat(200)}  ` }) // 200 after trimming
+    expect(ok.status).toBe('Confirmed')
+  })
+
+  it('confirmMany skips a receipt the PC would reject', async () => {
+    const pending = fakePc()
+    const a = await demoApi.uploadReceipt(photo())
+    const b = await demoApi.uploadReceipt(photo())
+    const c = await demoApi.uploadReceipt(photo())
+    for (const p of pending) p.onStart()
+    pending[0].resolve({ ...READING, fields: { ...READING.fields, merchant: 'x'.repeat(201) } })
+    pending[1].resolve({ ...READING, fields: { ...READING.fields, discount: -5 } })
+    pending[2].resolve(READING)
+    await flush()
+    await flush()
+
+    const result = await demoApi.confirmMany([a.id, b.id, c.id])
+
+    expect(result.confirmed.map((x) => x.id)).toEqual([c.id])
+    expect(result.skipped.map((x) => [x.id, x.reason])).toEqual([
+      [a.id, 'Merchant names can be at most 200 characters.'],
+      [b.id, 'Enter the discount as a positive amount.'],
+    ])
+  })
+
   it('runs the same checks on the answer', async () => {
     const pending = fakePc()
     const r = await demoApi.uploadReceipt(photo())

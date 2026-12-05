@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ANALYST_EXAMPLES, api, IS_DEMO, type AnalystAnswer, type AnalystUsage } from '../api'
 import { analystBadge, answerParagraphs } from '../ask'
 import { ErrorBox } from '../components'
-import { LiveAskNotice, useLiveAsks } from '../demo/DemoParts'
+import { AskExamplesLabel, LiveAskNotice } from '../demo/DemoParts'
 
 const MAX_LENGTH = 500 // AnalystService.MaxQuestionLength
 const THINKING = 'Thinking... (the first question can take a while if the model is loading)'
@@ -13,8 +13,6 @@ export function AskPage() {
   const [waiting, setWaiting] = useState(false)
   const [error, setError] = useState<string>()
   const [usage, setUsage] = useState<AnalystUsage>()
-  const liveAsks = useLiveAsks()
-  const liveAsk = IS_DEMO && liveAsks
   const pending = useRef<AbortController | null>(null)
 
   const loadUsage = useCallback(() => {
@@ -56,7 +54,7 @@ export function AskPage() {
     <section>
       <h1>Ask about your spending</h1>
 
-      {liveAsk && <LiveAskNotice />}
+      {IS_DEMO && <LiveAskNotice />}
       <form onSubmit={submit} className="ask-form">
         <textarea
           aria-label="Your question"
@@ -78,7 +76,7 @@ export function AskPage() {
       </form>
 
       <div className="ask-examples">
-        <span className="muted">{liveAsk ? 'Any question works. Or try:' : 'Try:'}</span>
+        {IS_DEMO ? <AskExamplesLabel /> : <span className="muted">Try:</span>}
         {ANALYST_EXAMPLES.map((q) => (
           <button key={q} type="button" className="small" disabled={waiting} onClick={() => void ask(q)}>
             {q}

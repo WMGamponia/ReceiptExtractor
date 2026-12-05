@@ -138,7 +138,13 @@ export function createLiveReader(
       const message = await reason(response, () => remember(null))
       throw response.status === 400 ? new LiveRejected(message) : new Error(message)
     }
-    return (await response.json()) as AnalystAnswer
+    try {
+      return (await response.json()) as AnalystAnswer
+    } catch (e) {
+      if (signal?.aborted) throw e
+      remember(null) // a 200 that isn't JSON: Funnel's own page, not the service
+      throw new Error(WENT_OFFLINE)
+    }
   }
 
   return { status, read, ask }

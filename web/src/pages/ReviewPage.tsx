@@ -367,7 +367,7 @@ function ReviewForm({ receipt, onSaved, onReextract }: ReviewFormProps) {
       )}
 
       <Field label="Merchant" hint="Store or company name">
-        <input value={form.merchant} onChange={(e) => set('merchant')(e.target.value)} />
+        <input maxLength={200} value={form.merchant} onChange={(e) => set('merchant')(e.target.value)} />
       </Field>
 
       <Field

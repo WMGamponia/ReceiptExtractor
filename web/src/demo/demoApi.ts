@@ -344,6 +344,10 @@ const later = <T>(make: () => T): Promise<T> => new Promise((resolve, reject) =>
 
 // --- The API ----------------------------------------------------------------------------------------------------------
 
+/** The PC's question limit on merchant names (LiveAsk.MaxMerchantLength): the demo refuses what the PC would. */
+const MAX_MERCHANT_LENGTH = 200
+const LONG_MERCHANT = `Merchant names can be at most ${MAX_MERCHANT_LENGTH} characters.`
+
 export const demoApi = {
   listReceipts: () =>
     later(() => {
@@ -388,6 +392,7 @@ export const demoApi = {
       if ((update.vatExemptSales ?? 0) < 0) errors.vatExemptSales = ["VAT-exempt sales can't be negative."]
       if ((update.discount ?? 0) < 0) errors.discount = ['Enter the discount as a positive amount.']
       if ((update.serviceCharge ?? 0) < 0) errors.serviceCharge = ['Enter the service charge as a positive amount.']
+      if ((update.merchant?.trim().length ?? 0) > MAX_MERCHANT_LENGTH) errors.merchant = [LONG_MERCHANT]
       if (Object.keys(errors).length > 0) throw new ApiError(400, 'One or more validation errors occurred.', errors)
 
       // Only the editable fields, whatever else the caller's object carries (like the API's ReceiptUpdate DTO).
@@ -436,7 +441,15 @@ export const demoApi = {
                 ? 'Already confirmed.'
                 : missing.length > 0
                   ? `Missing ${missing.join(', ')} — open it to fill in.`
-                  : null
+                  : r.vatExemptSales != null && r.vatExemptSales < 0
+                    ? "VAT-exempt sales can't be negative."
+                    : r.discount != null && r.discount < 0
+                      ? 'Enter the discount as a positive amount.'
+                      : r.serviceCharge != null && r.serviceCharge < 0
+                        ? 'Enter the service charge as a positive amount.'
+                        : (r.merchant?.trim().length ?? 0) > MAX_MERCHANT_LENGTH
+                          ? LONG_MERCHANT
+                          : null
         if (reason) {
           result.skipped.push({ id, name: r?.name ?? '(unknown)', reason })
           continue
