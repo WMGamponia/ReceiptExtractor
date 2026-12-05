@@ -63,9 +63,11 @@ function Get-TailscaleStatus {
 }
 $tailscale = Get-TailscaleStatus
 $tailscaleApp = Join-Path (Split-Path $tailscaleExe) 'tailscale-ipn.exe'
+$startedTailscale = $false
 if ($tailscale.BackendState -ne 'Running' -and (Test-Path $tailscaleApp)) {
     Write-Host 'Starting Tailscale...'
     Start-Process $tailscaleApp
+    $startedTailscale = $true # closed again at the end, which disconnects this PC from the tailnet
     for ($i = 0; $i -lt 20 -and $tailscale.BackendState -ne 'Running'; $i++) {
         Start-Sleep -Seconds 1
         $tailscale = Get-TailscaleStatus
@@ -77,31 +79,39 @@ if ($tailscale.BackendState -ne 'Running') {
 }
 $address = 'https://' + $tailscale.Self.DNSName.TrimEnd('.')
 
-# 3. Build first, so the tunnel never opens onto nothing.
-dotnet build $project -c Release --nologo -v q
-if ($LASTEXITCODE -ne 0) { exit 1 }
-
-# 4. Open the tunnel. The first time, this prints a link to allow Funnel on your tailnet.
-& $tailscaleExe funnel --bg $Port
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Funnel didn't start. If it printed a link, open it to allow Funnel, then run this again."
-    exit 1
-}
-
-Write-Host ""
-Write-Host "  Live demo is on at $address"
-if ($Controlled) {
-    Write-Host "  (VITE_LIVE_URL in Cloudflare Pages must be this address.) Stop it from the window."
-} else {
-    Write-Host "  (VITE_LIVE_URL in Cloudflare Pages must be this address.) Press Ctrl+C to stop early."
-}
-Write-Host ""
+# From here on every way out (a failed build, Funnel refused, the service stopping) turns Funnel off and closes the
+# Tailscale app if this script started it. (A Tailscale that wouldn't connect is left open, to sign in.)
 try {
+    # 3. Build first, so the tunnel never opens onto nothing.
+    dotnet build $project -c Release --nologo -v q
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+
+    # 4. Open the tunnel. The first time, this prints a link to allow Funnel on your tailnet.
+    & $tailscaleExe funnel --bg $Port
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Funnel didn't start. If it printed a link, open it to allow Funnel, then run this again."
+        exit 1
+    }
+
+    Write-Host ""
+    Write-Host "  Live demo is on at $address"
+    if ($Controlled) {
+        Write-Host "  (VITE_LIVE_URL in Cloudflare Pages must be this address.) Stop it from the window."
+    } else {
+        Write-Host "  (VITE_LIVE_URL in Cloudflare Pages must be this address.) Press Ctrl+C to stop early."
+    }
+    Write-Host ""
+
     $settings = @('--urls', "http://localhost:$Port", '--LiveDemo:Enabled=true')
     if ($AllowedOrigin) { $settings += "--LiveDemo:AllowedOrigin=$AllowedOrigin" }
     if ($Controlled) { $settings += '--LiveDemo:Control=true' } # commands on stdin, status lines on stdout
     dotnet run --project $project -c Release --no-build --no-launch-profile -- @settings
 } finally {
-    & $tailscaleExe funnel --https=443 off | Out-Null
-    Write-Host "Live demo stopped; Funnel is off."
+    & $tailscaleExe funnel --https=443 off 2>$null | Out-Null
+    if ($startedTailscale) {
+        Get-Process tailscale-ipn -ErrorAction SilentlyContinue | Stop-Process
+        Write-Host "Live demo stopped; Funnel is off and Tailscale is closed (this script opened it)."
+    } else {
+        Write-Host "Live demo stopped; Funnel is off."
+    }
 }

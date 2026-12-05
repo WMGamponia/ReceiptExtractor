@@ -14,6 +14,7 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
     private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(20);
 
     private Process? _process;
+    private volatile bool _startedTailscale; // the script opened the Tailscale app, so it's closed again at the end
     private readonly TaskCompletionSource<int> _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public event Action<string>? Line;
@@ -66,7 +67,11 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
         if (LiveControlProtocol.TryParse(line) is { } status)
             Status?.Invoke(status);
         else
+        {
+            if (line == LogLines.TailscaleStarted)
+                _startedTailscale = true;
             Line?.Invoke(line);
+        }
     }
 
     public void Send(string command)
@@ -98,9 +103,10 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
                 return;
             Line?.Invoke($"The demo didn't stop within {StopGrace.TotalSeconds:0} s; turning Funnel off and ending it.");
         }
-        // Not the whole process tree: the script may have started the Ollama and Tailscale apps, which must keep running.
-        // Closing its input makes the service stop itself (end of input) once it's up, and killing PowerShell alone
-        // keeps the script from going on to open Funnel; a build already under way just finishes.
+        // Not the whole process tree: the script may have started the Ollama and Tailscale apps, and a tree kill would
+        // take them with it. Closing its input makes the service stop itself (end of input) once it's up, and killing
+        // PowerShell alone keeps the script from going on to open Funnel; a build already under way just finishes.
+        // The script's own cleanup won't run, so Funnel off and closing Tailscale happen here.
         try
         {
             _process.StandardInput.Close();
@@ -118,7 +124,29 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
             // it ended in the meantime
         }
         await FunnelOffAsync();
+        if (_startedTailscale)
+            CloseTailscale();
         await Task.WhenAny(_exited.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+    }
+
+    // Closing the Tailscale app disconnects this PC from the tailnet, as it was before the script opened it.
+    private void CloseTailscale()
+    {
+        foreach (var app in Process.GetProcessesByName("tailscale-ipn"))
+        {
+            using (app)
+            {
+                try
+                {
+                    app.Kill();
+                }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // it ended in the meantime, or isn't ours to end
+                }
+            }
+        }
+        Line?.Invoke("Tailscale is closed (the script opened it).");
     }
 
     private async Task FunnelOffAsync()

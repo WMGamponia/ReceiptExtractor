@@ -86,4 +86,30 @@ public class SyncTests
         Assert.True(check < script.IndexOf("funnel --bg", StringComparison.Ordinal));
         Assert.True(check < script.IndexOf("dotnet build", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Live_demo_script_closes_the_Tailscale_app_it_started()
+    {
+        // Closing the Tailscale app disconnects the PC from the tailnet; the script only does it when it opened the app,
+        // and on every way out once it has (a failed build or Funnel too), so its cleanup starts before the build.
+        var script = File.ReadAllText(RepoFile("scripts/live-demo.ps1"));
+        var started = script.IndexOf("$startedTailscale = $true", StringComparison.Ordinal);
+        var cleanup = script.IndexOf("\ntry {", StringComparison.Ordinal); // the script's own, not a function's
+        var finallyAt = script.IndexOf("} finally {", StringComparison.Ordinal);
+
+        Assert.True(started > script.IndexOf("Start-Process $tailscaleApp", StringComparison.Ordinal),
+            "live-demo.ps1 doesn't remember that it started the Tailscale app");
+        Assert.True(cleanup >= 0 && cleanup < script.IndexOf("dotnet build", StringComparison.Ordinal),
+            "the cleanup in live-demo.ps1 starts after the build");
+        Assert.Contains("if ($startedTailscale)", script[finallyAt..]);
+        Assert.Contains("tailscale-ipn", script[finallyAt..]);
+    }
+
+    [Fact]
+    public void Window_knows_the_line_the_script_writes_when_it_starts_Tailscale()
+    {
+        // When the window ends the script itself (its finally never runs), this line is how it knows to close Tailscale.
+        var script = File.ReadAllText(RepoFile("scripts/live-demo.ps1"));
+        Assert.Contains($"Write-Host '{LiveDemoLauncher.LogLines.TailscaleStarted}'", script);
+    }
 }
