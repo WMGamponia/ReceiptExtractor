@@ -77,7 +77,7 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
         {
             _process.StandardInput.WriteLine(command);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
         {
             // the script is already on its way out
         }
@@ -85,7 +85,7 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
 
     /// <summary>
     /// Stops the demo and makes sure Funnel is off. When the service is running, "stop" lets the script turn Funnel off
-    /// itself; if it hasn't ended after 20 s (or it isn't live yet), Funnel is turned off here and the script killed.
+    /// itself; if it hasn't ended after 20 s (or it isn't live yet), Funnel is turned off here and the script ended.
     /// </summary>
     public async Task StopAsync(bool live)
     {
@@ -98,9 +98,20 @@ internal sealed class ScriptProcess(string repo, string script) : IDisposable
                 return;
             Line?.Invoke($"The demo didn't stop within {StopGrace.TotalSeconds:0} s; turning Funnel off and ending it.");
         }
+        // Not the whole process tree: the script may have started the Ollama and Tailscale apps, which must keep running.
+        // Closing its input makes the service stop itself (end of input) once it's up, and killing PowerShell alone
+        // keeps the script from going on to open Funnel; a build already under way just finishes.
         try
         {
-            _process.Kill(entireProcessTree: true);
+            _process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // already gone
+        }
+        try
+        {
+            _process.Kill(entireProcessTree: false);
         }
         catch (InvalidOperationException)
         {
