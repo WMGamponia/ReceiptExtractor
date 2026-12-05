@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ANALYST_EXAMPLES, type Category, type Receipt, type ReceiptStatus } from '../api'
-import { demoAnswer, NEEDS_APP, NOTHING_FOUND } from './analystAnswers'
+import reviewCases from '../../../tests/review-lines-cases.json'
+import { demoAnswer, NEEDS_APP, NOTHING_FOUND, reviewLines } from './analystAnswers'
 
 const TODAY = '2026-12-05'
+const BLANK_LINE = '\n\n'
 
 function receipt(merchant: string, date: string | null, total: number, category: Category = 'Food',
   status: ReceiptStatus = 'Confirmed'): Receipt {
@@ -65,7 +67,7 @@ describe('demoAnswer', () => {
     const a = ask('Magkano ang ginastos ko sa pagkain ngayong taon?')
     expect(a.rows).toEqual([['₱700.50']])
     expect(a.sql).toContain("category = 'Food'")
-    expect(a.answer).toBe('Ngayong taon, ₱700.50 ang nagastos mo sa Food.')
+    expect(a.answer.split(BLANK_LINE)[0]).toBe('Ngayong taon, ₱700.50 ang nagastos mo sa Food.')
   })
 
   it('ignores case, spaces and trailing punctuation', () => {
@@ -88,7 +90,30 @@ describe('demoAnswer', () => {
     expect(a.failed).toBe(false)
   })
 
+  it('notes the receipts it left out, like the real analyst', () => {
+    const a = ask('How much did I spend last month?')
+    expect(a.unconfirmedCount).toBe(1)
+    expect(a.undatedCount).toBe(1)
+    expect(a.answer.endsWith(BLANK_LINE + reviewLines(1, 1))).toBe(true)
+    const empty = ask('How much did I spend last month?', [
+      receipt('Puregold', '2026-12-01', 1000, 'Groceries'),
+      receipt('Lazada', '2026-11-20', 999, 'Shopping', 'NeedsReview'),
+    ])
+    expect(empty.answer.startsWith(NOTHING_FOUND)).toBe(true)
+    expect(empty.answer.endsWith(BLANK_LINE + reviewLines(1, 0))).toBe(true)
+  })
+
+  it('leaves the note out when every receipt counts', () => {
+    const a = ask('What are my top 5 merchants by spending?', [receipt('Jollibee', '2026-11-03', 250)])
+    expect(a.answer).not.toContain(BLANK_LINE)
+  })
+
   it('answers every example question on the Ask page', () => {
     for (const q of ANALYST_EXAMPLES) expect(ask(q).failed, q).toBe(false)
   })
+})
+
+describe('reviewLines', () => {
+  it.each(reviewCases.cases)('$unconfirmed waiting, $undated undated', ({ unconfirmed, undated, text }) =>
+    expect(reviewLines(unconfirmed, undated)).toBe(text))
 })

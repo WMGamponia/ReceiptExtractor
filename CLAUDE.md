@@ -50,7 +50,7 @@ Keep ROADMAP.md checkboxes in sync too.
   `ANALYST_OLLAMA=1` runs the real-model smoke test (`OllamaFact`).
   Endpoints: `Endpoints/AnalystEndpoints.cs` (`POST /api/analyst/ask`, `GET /api/analyst/usage`), mapped in
   `Program.cs` only, never the live demo (LiveDemoTests). The Ask page's `ANALYST_EXAMPLES` (`web/src/api.ts`) are
-  answered on the demo site by `web/src/demo/analystAnswers.ts` (a test checks every example gets an answer); when
+  answered on the demo site by `web/src/demo/analystAnswers.ts` (a test checks every example gets an answer; the "not counted" notes match `AnswerChecks.ReviewLines` via `tests/review-lines-cases.json`); when
   the ask endpoint's response changes, change `AnalystAnswer` in api.ts and demoApi too.
   The loop is `AnalystService` (prompts `prompts/system.md` and `answer.md`; `prompt_version` hashes every
   `prompts/*.md`). Code formats money and checks every number in the answer (`AnswerChecks`); the model never does

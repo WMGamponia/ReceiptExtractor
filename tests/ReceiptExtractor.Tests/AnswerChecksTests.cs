@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ReceiptExtractor.Api.Analyst;
 
@@ -122,13 +123,18 @@ public sealed class AnswerChecksTests
             AnswerChecks.AllowedNumbers("q", "SELECT merchant FROM v_receipts", [], rowCount: null)));
     }
 
+    // Shared with the demo site's analyst (web/src/demo/analystAnswers.ts).
     [Fact]
     public void ReviewLines_wording()
     {
-        Assert.Equal("2 receipts are still waiting for review and aren't counted.\n" +
-            "1 confirmed receipt has no date and isn't counted.", AnswerChecks.ReviewLines(2, 1));
-        Assert.Equal("1 receipt is still waiting for review and isn't counted.\n" +
-            "3 confirmed receipts have no date and aren't counted.", AnswerChecks.ReviewLines(1, 3));
-        Assert.Equal("", AnswerChecks.ReviewLines(0, 0));
+        var cases = JsonDocument.Parse(File.ReadAllText(RepoFile("tests/review-lines-cases.json"))).RootElement
+            .GetProperty("cases").EnumerateArray().ToList();
+        Assert.NotEmpty(cases);
+        foreach (var c in cases)
+            Assert.Equal(c.GetProperty("text").GetString(),
+                AnswerChecks.ReviewLines(c.GetProperty("unconfirmed").GetInt32(), c.GetProperty("undated").GetInt32()));
     }
+
+    private static string RepoFile(string relativePath, [CallerFilePath] string thisFile = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", relativePath));
 }

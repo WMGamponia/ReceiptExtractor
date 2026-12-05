@@ -9,6 +9,19 @@ export const NEEDS_APP = 'The analyst needs the app running on your PC.'
 export const NOTHING_FOUND = "I didn't find any receipts matching that." // AnswerChecks.NothingFound
 
 type Counted = Receipt & { date: string; total: number }
+
+const WAITING = ['Queued', 'Processing', 'Extracted', 'NeedsReview'] // AnalystConnection.UnconfirmedCount
+
+/** The notes under an answer for receipts that aren't counted (AnswerChecks.ReviewLines; tests/review-lines-cases.json). */
+export function reviewLines(unconfirmed: number, undated: number): string {
+  const lines: string[] = []
+  if (unconfirmed === 1) lines.push("1 receipt is still waiting for review and isn't counted.")
+  else if (unconfirmed > 1) lines.push(`${unconfirmed} receipts are still waiting for review and aren't counted.`)
+  if (undated === 1) lines.push("1 confirmed receipt has no date and isn't counted.")
+  else if (undated > 1) lines.push(`${undated} confirmed receipts have no date and aren't counted.`)
+  return lines.join('\n')
+}
+
 type Row = [string, number]
 
 /** Lower-case, single spaces, no trailing punctuation (like AnalystCache's question key). */
@@ -116,9 +129,15 @@ export function demoAnswer(question: string, receipts: Receipt[], today: string)
     (r): r is Counted => r.status === 'Confirmed' && r.date != null && r.total != null,
   )
   const worked = example(counted, today)
+  const unconfirmedCount = receipts.filter((r) => WAITING.includes(r.status)).length
+  const undatedCount = receipts.filter((r) => r.status === 'Confirmed' && r.date == null).length
+  const review = reviewLines(unconfirmedCount, undatedCount)
+  const text = worked.answer ?? `${NOTHING_FOUND}\nI looked for: ${worked.interpretation}`
   return {
     ...base,
-    answer: worked.answer ?? `${NOTHING_FOUND}\nI looked for: ${worked.interpretation}`,
+    answer: review ? `${text}\n\n${review}` : text,
+    unconfirmedCount,
+    undatedCount,
     sql: worked.sql,
     interpretation: worked.interpretation,
     columns: worked.answer ? worked.columns : [],

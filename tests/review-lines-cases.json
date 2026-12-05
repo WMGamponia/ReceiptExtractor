@@ -1,0 +1,10 @@
+{
+  "about": "The notes the AI analyst adds under an answer when receipts aren't counted. Shared by AnswerChecks.ReviewLines (C#) and the demo site's analyst (web/src/demo/analystAnswers.ts).",
+  "cases": [
+    { "unconfirmed": 0, "undated": 0, "text": "" },
+    { "unconfirmed": 1, "undated": 0, "text": "1 receipt is still waiting for review and isn't counted." },
+    { "unconfirmed": 2, "undated": 1, "text": "2 receipts are still waiting for review and aren't counted.\n1 confirmed receipt has no date and isn't counted." },
+    { "unconfirmed": 1, "undated": 3, "text": "1 receipt is still waiting for review and isn't counted.\n3 confirmed receipts have no date and aren't counted." },
+    { "unconfirmed": 0, "undated": 1, "text": "1 confirmed receipt has no date and isn't counted." }
+  ]
+}
