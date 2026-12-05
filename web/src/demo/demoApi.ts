@@ -7,6 +7,8 @@ import {
   CATEGORIES,
   type BulkConfirmResult,
   type BulkDeleteResult,
+  type AnalystAnswer,
+  type AnalystUsage,
   type Category,
   type LockableField,
   type Period,
@@ -509,6 +511,22 @@ export const demoApi = {
       tick()
       return summarize(load(), period, date ?? todayIso())
     }),
+
+  // The AI analyst runs on the user's PC. (Placeholder: the example answers come next.)
+  askAnalyst: (_question: string, _signal?: AbortSignal): Promise<AnalystAnswer> =>
+    later(() => ({
+      answer: 'The analyst needs the app running on your PC.',
+      sql: null, interpretation: null, columns: [], rows: [], truncated: false, attempts: 0, model: null,
+      sqlCached: false, answerCached: false, latencyMs: 0, costUsd: 0, unconfirmedCount: 0, undatedCount: 0,
+      routing: [], refused: false, failed: true,
+    })),
+
+  // No model calls on the demo site.
+  getAnalystUsage: (days = 30): Promise<AnalystUsage> =>
+    later(() => ({
+      days, calls: 0, cacheHits: 0, cacheHitRate: 0, byTier: [], escalations: 0, fallbacks: 0, failures: 0, costUsd: 0,
+      perDay: [],
+    })),
 
   exportCsvUrl: (from: string, to: string) => {
     const rows = load()

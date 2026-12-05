@@ -1,6 +1,7 @@
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { IS_DEMO } from './api'
 import { DemoBanner } from './demo/DemoParts'
+import { AskPage } from './pages/AskPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ReceiptsPage } from './pages/ReceiptsPage'
 import { ReviewPage } from './pages/ReviewPage'
@@ -18,6 +19,7 @@ export default function App() {
             Spending
           </NavLink>
           <NavLink to="/receipts">Receipts</NavLink>
+          <NavLink to="/ask">Ask</NavLink>
           <NavLink to="/upload" className="nav-add">
             + Add
           </NavLink>
@@ -31,6 +33,7 @@ export default function App() {
           <Route path="/upload" element={<UploadPage />} />
           <Route path="/receipts" element={<ReceiptsPage />} />
           <Route path="/receipts/:id" element={<ReviewPage />} />
+          <Route path="/ask" element={<AskPage />} />
           <Route path="*" element={<p className="empty">Page not found.</p>} />
         </Routes>
       </main>

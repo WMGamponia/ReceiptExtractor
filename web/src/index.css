@@ -288,3 +288,33 @@ button:disabled { opacity: 0.6; cursor: default; }
   padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent);
   border-radius: 6px; background: var(--accent-soft); font-size: 0.9rem;
 }
+
+/* Ask page (AI analyst) */
+.ask-form { display: flex; gap: 0.5rem; align-items: stretch; }
+.ask-form textarea {
+  flex: 1; font: inherit; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); resize: vertical;
+}
+.ask-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ask-examples { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.75rem 0 1rem; }
+.ask-thinking { display: flex; align-items: center; gap: 0.5rem; }
+.ask-answer { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; margin: 1rem 0; }
+.ask-answer .notice { margin-top: 0; }
+.ask-text p { margin: 0 0 0.6rem; }
+.ask-text p:first-child { font-size: 1.05rem; }
+.ask-table-wrap { overflow-x: auto; margin: 0.75rem 0; }
+.ask-table { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.ask-table th, .ask-table td { text-align: left; padding: 0.35rem 0.75rem 0.35rem 0; border-bottom: 1px solid var(--border); }
+.ask-table th { font-weight: 600; color: var(--muted); }
+.ask-sql summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+.ask-sql pre {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem;
+  overflow-x: auto; white-space: pre-wrap; font-size: 0.85rem;
+}
+.ask-badge { margin-top: 0.75rem; font-weight: 500; }
+.ask-usage-days { height: 80px; gap: 2px; }
+.ask-usage-days .history-col { cursor: default; padding: 0; }
+.ask-usage-days .history-bar { background: var(--accent); max-width: none; border-radius: 3px 3px 0 0; }
+@media (max-width: 600px) {
+  .ask-form { flex-direction: column; }
+}
