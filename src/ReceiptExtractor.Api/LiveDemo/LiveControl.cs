@@ -1,3 +1,5 @@
+using System.Threading.Channels;
+
 namespace ReceiptExtractor.Api.LiveDemo;
 
 /// <summary>Where control commands come from and status lines go: the process's stdin and stdout (tests swap them).</summary>
@@ -18,14 +20,33 @@ public sealed class LiveControl(LiveControlIo io, ReadGate gate, VisitorLimits v
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await Task.Yield(); // don't hold up the host's start
+        // Console.In reads synchronously and ignores cancellation, so the reading happens on a thread of its own and
+        // lines come over a channel: an idle stop or the 3-hour cap never waits for a line that won't come (the thread
+        // is a background one and ends with the process).
+        var lines = Channel.CreateUnbounded<string?>();
+        new Thread(() =>
+        {
+            try
+            {
+                string? line;
+                do
+                {
+                    line = io.Input.ReadLine();
+                    lines.Writer.TryWrite(line);
+                } while (line is not null);
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
+            {
+                lines.Writer.TryWrite(null); // input broken: as good as closed
+            }
+        }) { IsBackground = true, Name = "Live demo control input" }.Start();
+
         while (!stoppingToken.IsCancellationRequested)
         {
-            // WaitAsync: the console's reader may ignore the token, and a blocked read would hold up shutdown.
             string? line;
             try
             {
-                line = await io.Input.ReadLineAsync(stoppingToken).AsTask().WaitAsync(stoppingToken);
+                line = await lines.Reader.ReadAsync(stoppingToken);
             }
             catch (OperationCanceledException)
             {

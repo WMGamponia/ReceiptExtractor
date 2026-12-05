@@ -220,6 +220,21 @@ public sealed partial class LiveDemoTests
     }
 
     [Fact]
+    public async Task A_blocked_stdin_read_does_not_hold_up_stopping()
+    {
+        // The real Console.In reads synchronously and ignores cancellation: an idle stop must not wait for a line.
+        using var blocked = new BlockingReader();
+        _configure += b => b.Services.AddSingleton(new LiveControlIo(blocked, TextWriter.Null));
+        await Start("--LiveDemo:Control=true");
+        await blocked.Reading.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var stopping = System.Diagnostics.Stopwatch.StartNew();
+        await _app!.StopAsync();
+
+        Assert.True(stopping.Elapsed < TimeSpan.FromSeconds(5), $"Stopping took {stopping.Elapsed.TotalSeconds:0.0} s");
+    }
+
+    [Fact]
     public void Protocol_round_trips()
     {
         var status = new LiveStatusLine(83, 100, 91, 100, 1, 0,
@@ -274,6 +289,30 @@ public sealed partial class LiveDemoTests
         {
             WasRead = true;
             throw new InvalidOperationException("stdin must not be read without Control");
+        }
+    }
+
+    /// <summary>Like Console.In with stdin piped and nothing sent: reads block, whatever the token says.</summary>
+    private sealed class BlockingReader : TextReader
+    {
+        private readonly ManualResetEventSlim _release = new();
+        private readonly TaskCompletionSource _reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Reading => _reading.Task;
+
+        public override string? ReadLine()
+        {
+            _reading.TrySetResult();
+            _release.Wait();
+            return null;
+        }
+
+        public override ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken) => new(ReadLine());
+
+        protected override void Dispose(bool disposing)
+        {
+            _release.Set();
+            base.Dispose(disposing);
         }
     }
 }
