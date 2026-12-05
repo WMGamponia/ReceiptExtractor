@@ -29,7 +29,7 @@ internal sealed partial class LiveDemoWindow : Form
     private readonly Button _stop = new() { Text = "Stop", AutoSize = true };
     private readonly TextBox _log = new()
     {
-        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = false, Dock = DockStyle.Fill,
+        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
         Font = new Font(FontFamily.GenericMonospace, 9f), BackColor = SystemColors.Window,
     };
     private readonly List<string> _lines = [];
@@ -48,7 +48,12 @@ internal sealed partial class LiveDemoWindow : Form
         ClientSize = new Size(760, 480);
         MinimumSize = new Size(560, 360);
 
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, Padding = new Padding(8) };
+        // No wrapping: a top-down panel wraps into a second column (cut off at the right) once its height is constrained.
+        var top = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, Padding = new Padding(8),
+        };
         var addressRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
         addressRow.Controls.AddRange([_stateLabel, _address, _copy]);
         var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
