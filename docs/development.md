@@ -260,7 +260,7 @@ docker-compose.yml         app (+ Ollama and a model download with --profile ai)
 docker-compose.nvidia.yml  / docker-compose.amd.yml: GPU for the Ollama container
 scripts/         pull-model.ps1 / pull-model.sh: download the vision model into Ollama
                  live-demo.ps1: let demo-site visitors' photos be read on this PC for a few hours
-                 LiveDemoLauncher/: LiveDemo.exe, a double-click launcher for live-demo.ps1 (not in the solution)
+                 LiveDemoLauncher/: LiveDemo.exe, a window that runs live-demo.ps1 -Controlled (not in the solution)
 src/ReceiptExtractor.Api/
   Endpoints/     HTTP endpoints (upload, status, confirm, retry, delete; AnalystEndpoints: ask + usage)
   Extraction/    Ollama client (turns sideways photos upright first), background queue + worker, confidence score + gate

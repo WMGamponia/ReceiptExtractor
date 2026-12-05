@@ -4,17 +4,25 @@
 
     powershell -ExecutionPolicy Bypass -File scripts\live-demo.ps1
 
-  Stops by itself after 3 hours (LiveDemo:StopAfter), or press Ctrl+C. Either way, Funnel is turned off again.
+  Stops by itself after an hour with nobody using it (LiveDemo:IdleStop) or after 3 hours (LiveDemo:StopAfter), or press
+  Ctrl+C. Either way, Funnel is turned off again. LiveDemo.exe runs this with -Controlled: it then sends commands
+  (reset limits, stop) on stdin and reads status lines from stdout; see docs/live-demo.md.
   To try a Cloudflare preview of a branch instead of the live site (only one site may read the answers):
     ... live-demo.ps1 -AllowedOrigin https://<branch>.receipt-tracker-demo.pages.dev
   One-time setup (Tailscale, Funnel, VITE_LIVE_URL in Cloudflare Pages): docs/live-demo.md.
 #>
-param([int]$Port = 5090, [string]$AllowedOrigin)
+param([int]$Port = 5090, [string]$AllowedOrigin, [switch]$Controlled)
 
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $project = Join-Path $root 'src\ReceiptExtractor.Api'
 $model = (Get-Content (Join-Path $project 'appsettings.json') -Raw | ConvertFrom-Json).Ollama.Model
+
+# 0. Not already running: a second run would fail on the port and then turn Funnel off under the one already live.
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+    Write-Host "Something is already using port $Port. Is the live demo already running? Stop it first."
+    exit 1
+}
 
 # 1. Ollama is running (started if it isn't) and has the model.
 function Get-OllamaModels {
@@ -82,11 +90,16 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ""
 Write-Host "  Live demo is on at $address"
-Write-Host "  (VITE_LIVE_URL in Cloudflare Pages must be this address.) Press Ctrl+C to stop early."
+if ($Controlled) {
+    Write-Host "  (VITE_LIVE_URL in Cloudflare Pages must be this address.) Stop it from the window."
+} else {
+    Write-Host "  (VITE_LIVE_URL in Cloudflare Pages must be this address.) Press Ctrl+C to stop early."
+}
 Write-Host ""
 try {
     $settings = @('--urls', "http://localhost:$Port", '--LiveDemo:Enabled=true')
     if ($AllowedOrigin) { $settings += "--LiveDemo:AllowedOrigin=$AllowedOrigin" }
+    if ($Controlled) { $settings += '--LiveDemo:Control=true' } # commands on stdin, status lines on stdout
     dotnet run --project $project -c Release --no-build --no-launch-profile -- @settings
 } finally {
     & $tailscaleExe funnel --https=443 off | Out-Null

@@ -37,7 +37,14 @@ public static class LiveDemoApp
         builder.Services.Configure<LiveDemoOptions>(builder.Configuration.GetSection("LiveDemo"));
         builder.Services.AddOllamaExtractor(builder.Configuration);
         builder.Services.AddSingleton<ReadGate>();
+        builder.Services.AddSingleton<VisitorLimits>();
+        builder.Services.AddSingleton<IdleWatch>();
+        builder.Services.AddSingleton<LiveStatusReporter>();
+        builder.Services.AddHostedService<LiveIdleStop>();
         builder.Services.AddLiveAnalyst(builder.Configuration);
+        builder.Services.AddSingleton(new LiveControlIo(Console.In, Console.Out));
+        if (options.Control)
+            builder.Services.AddHostedService<LiveControl>();
 
         // Funnel hands us requests from this PC: trust its X-Forwarded-For (from loopback only, the default).
         builder.Services.Configure<ForwardedHeadersOptions>(o => o.ForwardedHeaders = ForwardedHeaders.XForwardedFor);
@@ -46,14 +53,6 @@ public static class LiveDemoApp
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            o.AddPolicy(LiveDemoEndpoints.VisitorPolicy, http => options.PerVisitorPerHour > 0
-                ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = options.PerVisitorPerHour, Window = TimeSpan.FromHours(1) })
-                : RateLimitPartition.GetNoLimiter("everyone"));
-            o.AddPolicy(LiveDemoEndpoints.QuestionPolicy, http => options.QuestionsPerVisitorPerHour > 0
-                ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = options.QuestionsPerVisitorPerHour, Window = TimeSpan.FromHours(1) })
-                : RateLimitPartition.GetNoLimiter("everyone"));
             // Before a photo is taken in: at most one being read, MaxWaiting waiting and one more on its way, so the
             // photos held in memory stay few. The rest are told it's busy without being uploaded.
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
@@ -61,13 +60,10 @@ public static class LiveDemoApp
                     ? RateLimitPartition.GetConcurrencyLimiter("uploads",
                         _ => new ConcurrencyLimiterOptions { PermitLimit = options.MaxWaiting + 2, QueueLimit = 0 })
                     : RateLimitPartition.GetNoLimiter("other"));
+            // Only the upload limiter is left here: the hourly limits per visitor are VisitorLimits (below).
             o.OnRejected = (context, _) => new ValueTask(
-                (context.HttpContext.Request.Path == LiveDemoEndpoints.AskPath // only the hourly limit applies to questions
-                    ? Results.Problem(LiveDemoEndpoints.QuestionLimit(options.QuestionsPerVisitorPerHour), statusCode: StatusCodes.Status429TooManyRequests)
-                    : context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var _) // the hourly window; uploads have none
-                        ? Results.Problem(LiveDemoEndpoints.OverLimit(options.PerVisitorPerHour), statusCode: StatusCodes.Status429TooManyRequests)
-                        : Results.Problem(LiveDemoEndpoints.Busy, statusCode: StatusCodes.Status503ServiceUnavailable))
-                .ExecuteAsync(context.HttpContext));
+                Results.Problem(LiveDemoEndpoints.Busy, statusCode: StatusCodes.Status503ServiceUnavailable)
+                    .ExecuteAsync(context.HttpContext));
         });
 
         configure?.Invoke(builder);
@@ -75,7 +71,40 @@ public static class LiveDemoApp
         var app = builder.Build();
         app.UseForwardedHeaders();
         app.UseCors();
+        // A photo or question arriving (refused ones too) is someone using the demo; /api/live is just a tab open.
+        app.Use(async (http, next) =>
+        {
+            var work = HttpMethods.IsPost(http.Request.Method)
+                && (http.Request.Path == "/api/extract" || http.Request.Path == LiveDemoEndpoints.AskPath);
+            if (work)
+                http.RequestServices.GetRequiredService<IdleWatch>().Touch();
+            try
+            {
+                await next(http);
+            }
+            finally
+            {
+                if (work)
+                    http.RequestServices.GetRequiredService<LiveStatusReporter>().Write();
+            }
+        });
         app.UseRateLimiter();
+        // The visitor's hourly limit, before the handler takes in the photo or question (after the "busy" upload
+        // limiter, so a busy refusal doesn't use up a visitor's count).
+        app.Use(async (http, next) =>
+        {
+            if (http.GetEndpoint()?.Metadata.GetMetadata<VisitorLimit>() is { } limit
+                && !http.RequestServices.GetRequiredService<VisitorLimits>()
+                    .TryTake(http.Connection.RemoteIpAddress?.ToString() ?? "unknown", limit.Kind))
+            {
+                await Results.Problem(limit.Kind == ReadGate.Work.Question
+                        ? LiveDemoEndpoints.QuestionLimit(options.QuestionsPerVisitorPerHour)
+                        : LiveDemoEndpoints.OverLimit(options.PerVisitorPerHour),
+                    statusCode: StatusCodes.Status429TooManyRequests).ExecuteAsync(http);
+                return;
+            }
+            await next(http);
+        });
         app.Use((http, next) =>
         {
             http.Response.Headers.CacheControl = "no-store";
@@ -88,8 +117,12 @@ public static class LiveDemoApp
             var model = app.Services.GetRequiredService<IOptions<OllamaOptions>>().Value.Model;
             Console.WriteLine();
             Console.WriteLine($"  Live demo: reading photos with {model}, at most {options.Budget}, and answering at most " +
-                $"{options.QuestionBudget} questions; stops at {DateTime.Now + options.StopAfter:HH:mm}.");
+                $"{options.QuestionBudget} questions; stops at {DateTime.Now + options.StopAfter:HH:mm}" +
+                (options.IdleStop > TimeSpan.Zero ? $", or after {options.IdleStop.TotalMinutes:0.#} minutes with nobody using it." : "."));
             Console.WriteLine();
+
+            app.Services.GetRequiredService<IdleWatch>().Touch(); // the quiet time counts from the start
+            app.Services.GetRequiredService<LiveStatusReporter>().Write();
 
             var stop = new Timer(_ => app.Lifetime.StopApplication(), null, options.StopAfter, Timeout.InfiniteTimeSpan);
             app.Lifetime.ApplicationStopping.Register(stop.Dispose);

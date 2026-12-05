@@ -24,6 +24,13 @@ public sealed class ReadGate(IOptions<LiveDemoOptions> options)
     public int Used(Work kind) => Volatile.Read(ref _used[(int)kind]);
     public int Left(Work kind) => Math.Max(0, Budget(kind) - Used(kind));
 
+    /// <summary>Both budgets full again (from the window). The line and the GPU turn are untouched.</summary>
+    public void ResetBudgets()
+    {
+        Interlocked.Exchange(ref _used[(int)Work.Photo], 0);
+        Interlocked.Exchange(ref _used[(int)Work.Question], 0);
+    }
+
     private int Budget(Work kind) => kind == Work.Question ? options.Value.QuestionBudget : options.Value.Budget;
 
     public async Task<Result> WaitTurnAsync(Work kind, CancellationToken ct)

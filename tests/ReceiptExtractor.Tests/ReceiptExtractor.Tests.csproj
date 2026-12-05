@@ -27,4 +27,9 @@
     <ProjectReference Include="..\..\src\ReceiptExtractor.Api\ReceiptExtractor.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- LiveDemo.exe's log filter (base library only), tested here since the launcher has no test project. -->
+    <Compile Include="..\..\scripts\LiveDemoLauncher\LogLines.cs" Link="LiveDemoLauncher\LogLines.cs" />
+  </ItemGroup>
+
 </Project>

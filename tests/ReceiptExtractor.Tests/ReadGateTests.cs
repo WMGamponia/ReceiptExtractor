@@ -142,4 +142,35 @@ public sealed class ReadGateTests
         (await question).Turn!.Dispose();
         Assert.Equal(0, gate.InLine);
     }
+
+    [Fact]
+    public async Task Reset_gives_the_budget_back()
+    {
+        var gate = Gate(budget: 1);
+        (await gate.WaitTurnAsync(Work.Photo, CancellationToken.None)).Turn!.Dispose();
+        Assert.Equal(ReadGate.Refusal.BudgetUsed, (await gate.WaitTurnAsync(Work.Photo, CancellationToken.None)).Refused);
+
+        gate.ResetBudgets();
+
+        Assert.Equal(1, gate.Left(Work.Photo));
+        Assert.NotNull((await gate.WaitTurnAsync(Work.Photo, CancellationToken.None)).Turn);
+    }
+
+    [Fact]
+    public async Task Reset_while_reading_keeps_the_line_right()
+    {
+        var gate = Gate(budget: 2);
+        var reading = await gate.WaitTurnAsync(Work.Photo, CancellationToken.None);
+        var waiting = gate.WaitTurnAsync(Work.Photo, CancellationToken.None);
+
+        gate.ResetBudgets();
+        reading.Turn!.Dispose();
+        var next = await waiting.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.NotNull(next.Turn);
+        Assert.Equal(1, gate.Used(Work.Photo));
+        next.Turn!.Dispose();
+        Assert.Equal(0, gate.InLine);
+        Assert.Equal(1, gate.Left(Work.Photo));
+    }
 }

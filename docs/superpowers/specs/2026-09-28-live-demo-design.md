@@ -1,5 +1,7 @@
 # Live demo: read visitors' photos on my PC (on demand)
 
+> Later: `LiveDemo.exe` became a window with limit resets and an idle stop; see `2026-12-05-live-demo-window-design.md`.
+
 Status: approved design, 2026-09-28. Implementation plan: to follow.
 
 ## Goal

@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    LiveDemo.exe: double-click to run scripts/live-demo.ps1 (see Program.cs). Not part of the solution.
+    LiveDemo.exe: a window that runs scripts/live-demo.ps1 -Controlled (see LiveDemoWindow.cs). Not part of the solution.
     Build it on the PC that runs the live demo; the exe remembers this checkout's folder:
       dotnet publish scripts/LiveDemoLauncher -o publish/live-demo
   -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>LiveDemo</AssemblyName>
@@ -19,6 +20,9 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="RepoRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))" />
+    <!-- The same commands and status lines as the service (SyncTests.Launcher_compiles_the_control_protocol). -->
+    <Compile Include="..\..\src\ReceiptExtractor.Api\LiveDemo\LiveControlProtocol.cs" Link="LiveControlProtocol.cs" />
+    <EmbeddedResource Include="..\..\src\ReceiptExtractor.Api\app.ico" Link="app.ico" LogicalName="app.ico" />
   </ItemGroup>
 
 </Project>

@@ -1,36 +1,33 @@
-// LiveDemo.exe: turns the live demo on with a double-click. It runs scripts/live-demo.ps1 in this window, which starts
-// Ollama and Tailscale if needed, opens Funnel and runs the extract-only service. Ctrl+C stops it and turns Funnel off.
-using System.Diagnostics;
+// LiveDemo.exe: a window for the live demo. It runs scripts/live-demo.ps1 -Controlled hidden (which starts Ollama and
+// Tailscale if needed, opens Funnel and runs the service), shows its state and log, and can reset the demo's limits or
+// stop it. See docs/superpowers/specs/2026-12-05-live-demo-window-design.md.
 using System.Reflection;
 
-var repo = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
-    .Single(a => a.Key == "RepoRoot").Value!;
-var script = Path.Combine(repo, "scripts", "live-demo.ps1");
-Console.Title = "Receipt Tracker live demo";
+namespace LiveDemoLauncher;
 
-if (!File.Exists(script))
+internal static class Program
 {
-    Console.WriteLine($"Can't find {script}. Build LiveDemo.exe again from the repo (see LiveDemoLauncher.csproj).");
-    return WaitForEnter(1);
-}
-
-// Ctrl+C reaches the script too: it stops the service and turns Funnel off. This window waits for that to finish.
-Console.CancelKeyPress += (_, e) => e.Cancel = true;
-
-using var powershell = Process.Start(new ProcessStartInfo("powershell.exe")
-{
-    ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script },
-    WorkingDirectory = repo,
-    UseShellExecute = false,
-})!;
-powershell.WaitForExit();
-return WaitForEnter(powershell.ExitCode);
-
-// Keeps the window open so the last lines (why it stopped, "Funnel is off") can be read.
-static int WaitForEnter(int exitCode)
-{
-    Console.WriteLine();
-    Console.WriteLine("Press Enter to close this window.");
-    Console.ReadLine();
-    return exitCode;
+    [STAThread]
+    private static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        // One window at a time: a second live demo would fail on the port, and must never touch the first one's Funnel.
+        using var single = new Mutex(true, @"Local\ReceiptTrackerLiveDemo", out var first);
+        if (!first)
+        {
+            MessageBox.Show("The live demo window is already open (look for its icon in the tray).",
+                "Receipt Tracker live demo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var repo = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(a => a.Key == "RepoRoot").Value!;
+        var script = Path.Combine(repo, "scripts", "live-demo.ps1");
+        if (!File.Exists(script))
+        {
+            MessageBox.Show($"Can't find {script}. Build LiveDemo.exe again from the repo (see LiveDemoLauncher.csproj).",
+                "Receipt Tracker live demo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        Application.Run(new LiveDemoWindow(new ScriptProcess(repo, script)));
+    }
 }
