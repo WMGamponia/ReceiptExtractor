@@ -81,5 +81,5 @@ Spec: `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`. Local-first: the
 - [x] M4: question → SQL → answer loop with retries; eval baseline
 - [x] M5: local 14B escalation, fallback, SQL and answer caches; compare 8B vs routed
 - [x] M6: 48 cases incl. Taglish and attacks (31 held out), faithfulness judge, run-to-run diff, CI check
-- [ ] M7: API endpoints, Analyst page, usage stats, demo-site answers
+- [x] M7: API endpoints, Ask page (answer, SQL, result table, badge), usage stats, demo-site answers to the example questions
 - [ ] M8: README: architecture, results table, trade-offs

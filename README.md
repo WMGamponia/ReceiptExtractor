@@ -8,9 +8,9 @@ Snap or upload a Philippine receipt, get a clean record, and see where your mone
 
 *The real app (Docker, `qwen3-vl:8b-instruct` on an AMD GPU) with a synthetic receipt: the model reads `08/09/2026` as September 8, the date is fixed in review ("You corrected"), and it shows up in August's spending.*
 
-> **Status:** works end to end, from photo to reviewed receipt to spending summary, and ships as Docker, a Windows exe and a demo site. Now building an AI analyst that answers spending questions (English, Filipino or Taglish) with a local model and shows its SQL; see the [roadmap](ROADMAP.md).
+> **Status:** works end to end, from photo to reviewed receipt to spending summary, and ships as Docker, a Windows exe and a demo site. Now finishing an AI analyst that answers spending questions (English, Filipino or Taglish) with a local model and shows its SQL (the Ask page works; the write-up is next); see the [roadmap](ROADMAP.md).
 >
-> _Last updated: 2026-12-04_
+> _Last updated: 2026-12-05_
 
 **Stack:** ASP.NET Core (.NET 10) · EF Core + SQLite · Ollama (`qwen3-vl:8b-instruct`) · xUnit · React + TypeScript PWA (Vite) · Python for the extraction eval
 

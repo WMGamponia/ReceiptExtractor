@@ -64,6 +64,8 @@ dotnet test                                       # unit tests
 | `POST /api/receipts/{id}/reextract` | Re-extract with corrections: `{ "fields": {...}, "locked": ["total", "vat_amount"] }`. Locked fields are kept and given to the model as known-correct; it re-reads the rest |
 | `DELETE /api/receipts/{id}` | Delete the receipt and its image files (incl. the `.original` backup). **409** while the model is reading it |
 | `POST /api/receipts/delete` | Bulk delete `{ "ids": [...] }` (records + image files). Receipts the model is reading are skipped with a reason |
+| `POST /api/analyst/ask` | AI analyst: `{ "question": "..." }` (up to 500 characters, else **400**). Returns the answer, the SQL it ran, what it looked for, the columns and rows (formatted, money as ₱1,234.50), model, cache flags, cost and time. "Model not running", refusals and failures are a **200** with `failed`/`refused` set, so the page can show the analyst's own message |
+| `GET /api/analyst/usage?days=30` | Model calls over the last 1-365 days (Manila days): cache hit rate, share per tier, escalations, fallbacks, failures, cost, and calls/cost per day. Judge calls (eval only) aren't counted |
 
 `src/ReceiptExtractor.Api/ReceiptExtractor.Api.http` has ready-made requests you can click in Visual Studio. The database (`receipts.db`) and uploaded images (`storage/`) are created on first run; columns added later are patched into an existing database on startup (`Data/SchemaPatches.cs`).
 
@@ -77,6 +79,12 @@ npm install
 npm run dev          # http://localhost:5173 — /api calls are proxied to the API
 npm test             # unit tests (formatting, VAT warnings)
 ```
+
+**Ask page** (`/ask`): questions to the AI analyst, with example questions, the answer, the SQL (click to open),
+the result table, a badge (model, cached, cost, time) and a Usage section. It needs Ollama running; the first
+question can take a while while the model loads. On the demo site only the example questions get an answer, worked
+out in the browser from the demo's receipts (`src/demo/analystAnswers.ts`); anything else says the analyst needs the
+app on your PC.
 
 **On your phone:** with both running, open `http://<your-PC's-IP>:5173` on the same Wi-Fi. "Take photo" opens the camera.
 
@@ -250,7 +258,7 @@ scripts/         pull-model.ps1 / pull-model.sh: download the vision model into 
                  live-demo.ps1: let demo-site visitors' photos be read on this PC for a few hours
                  LiveDemoLauncher/: LiveDemo.exe, a double-click launcher for live-demo.ps1 (not in the solution)
 src/ReceiptExtractor.Api/
-  Endpoints/     HTTP endpoints (upload, status, confirm, retry, delete)
+  Endpoints/     HTTP endpoints (upload, status, confirm, retry, delete; AnalystEndpoints: ask + usage)
   Extraction/    Ollama client (turns sideways photos upright first), background queue + worker, confidence score + gate
   Validation/    VAT math, date checks, merchant clean-up
   Data/          EF Core entity + DbContext (SQLite)
@@ -259,10 +267,10 @@ src/ReceiptExtractor.Api/
   Seeding/       demo data for an empty database (Docker): labeled receipts + made-up ones
   Export/        CSV export (Excel-friendly: UTF-8 BOM, formula-safe text)
   LiveDemo/      live demo mode: extract-only, no database or storage, limits (scripts/live-demo.ps1)
-  Analyst/       AI analyst (in progress): read-only connection + views (views.sql), SQL guard, merchant grouping,
+  Analyst/       AI analyst: read-only connection + views (views.sql), SQL guard, merchant grouping,
                  model gateway + call log (analyst.db), question → answer loop with 8B → 14B routing
                  (AnalystService), SQL and answer caches (AnalystCache), eval runner mode and its
-                 faithfulness judge (AnalystJudge)
+                 faithfulness judge (AnalystJudge), usage numbers from the call log (AnalystUsage)
 prompts/         AI analyst prompts (system.md: rules and actions, schema.md: the data, answer.md: the answer
                  writer, judge.md: the eval's faithfulness judge); embedded in the API
 tests/ReceiptExtractor.Tests/   xUnit tests
@@ -272,10 +280,11 @@ tests/merchant-cases.json       merchant grouping cases for the AI analyst (C#, 
 tests/analyst-hash-cases.json   prompt/schema hash vectors shared by AnalystResources.cs and eval/analyst/versions.py
 .github/workflows/ci.yml        CI: tests, evals from cached model outputs (extraction and analyst), Docker build
 web/
-  src/pages/     Dashboard, Receipts, Review, Upload
+  src/pages/     Dashboard, Receipts, Review, Upload, Ask (AI analyst; helpers in src/ask.ts)
   src/api.ts     typed API client
   src/format.ts  peso/date formatting, VAT warnings (mirrors ReceiptValidator.cs)
-  src/demo/      demo site (npm run build:demo): in-browser stand-in for the API, made-up data
+  src/demo/      demo site (npm run build:demo): in-browser stand-in for the API, made-up data, the analyst's
+                 example answers (analystAnswers.ts)
   public/demo/   synthetic receipt images for the demo site
 datasets/
   labels/        receipt images
