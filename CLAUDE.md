@@ -34,6 +34,10 @@ Keep ROADMAP.md checkboxes in sync too.
   never log fields or images. Uploads stay in memory only because of `WithFormOptions` on `/api/extract` (ASP.NET
   spools anything over 64 KB to %TEMP% otherwise). The web side is `web/src/demo/liveReader.ts` (`VITE_LIVE_URL`); visitor-facing messages
   live in `LiveDemoEndpoints` and `liveReader.ts`/`demoApi.ts`.
+  The window (`LiveDemo.exe`, `scripts/LiveDemoLauncher`, spec `docs/superpowers/specs/2026-12-05-live-demo-window-design.md`)
+  controls the service only through its stdin (`--LiveDemo:Control=true`, `LiveControl.cs`), never an HTTP endpoint
+  (Funnel arrives from loopback, so "local only" is public). `LiveControlProtocol.cs` is compiled by the launcher too
+  (base library only; SyncTests). Per-visitor limits are `VisitorLimits` (resettable), idle stop is `LiveDemo:IdleStop`.
 - AI analyst (spec `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`, plans in `docs/superpowers/plans/`): code in
   `src/ReceiptExtractor.Api/Analyst/`. It never writes to `receipts.db`: `AnalystConnection` opens it read-only per
   question and builds the views from `Analyst/views.sql` as temp tables (not views: SqlGuard denies every base-table

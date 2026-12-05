@@ -29,7 +29,7 @@ python eval/make_demo_receipts.py read --api http://localhost:5080
 While I run `scripts/live-demo.ps1`, visitors' **own** photos are read by the real model on my PC and the answer comes back to their browser; everything else still happens in the browser. It's off by default, and the site falls back to the samples when it is.
 
 - **Nothing is kept.** The API starts in a separate, minimal mode (`--LiveDemo:Enabled=true`, `src/ReceiptExtractor.Api/LiveDemo/`) that registers no database and no storage: three endpoints (`GET /api/live`, `POST /api/extract`, `POST /api/ask`), the photo read in memory and dropped. Logs have size, time and outcome only. My real app (port 5080) and Ollama are never exposed.
-- **Limits:** photos up to 15 MB (bigger uploads are cut off unread), one photo at a time on the GPU (3 more may wait), 20 per visitor an hour, 100 per run, 2 minutes per photo, and it stops itself after 3 hours. Only `receipt-tracker-demo.pages.dev` may read the answers (CORS).
+- **Limits:** photos up to 15 MB (bigger uploads are cut off unread), one photo at a time on the GPU (3 more may wait), 20 per visitor an hour, 100 per run, 2 minutes per photo. It stops itself after an hour with no photo or question arriving (`LiveDemo:IdleStop`, `00:00:00` turns it off; checking whether the PC is on doesn't count) or after 3 hours at the latest (`LiveDemo:StopAfter`). Only `receipt-tracker-demo.pages.dev` may read the answers (CORS).
 - **In the browser:** `web/src/demo/liveReader.ts` checks whether the PC is on (`VITE_LIVE_URL`), sends photos one at a time, and turns errors into plain messages. Samples always replay their recorded answers.
 - **Re-extract** works on a visitor's own photo while it's still open in the page: it's sent again with the corrected fields (an optional `hints` form field, the same `{ "fields", "locked" }` as `/api/receipts/{id}/reextract`, checked by the same rules). The model is told they're correct and they come back unchanged. Sample receipts still need the model on your own computer.
 - **Questions too.** On the Ask page, any question about the visitor's own demo receipts goes to `POST /api/ask` on my PC (`LiveAsk.cs`, `LiveAnalyst.cs`), not just the four examples. The page says so above the question box: "While the author's PC is on, your question and your demo receipts' fields are sent there to answer it; nothing is kept." Only the fields go (merchant, date, amounts, category, never photos), at most 500 receipts and a question of up to 500 characters, and a whole request of up to 256 KB. The analyst runs without any file (`AddLiveAnalyst`: no `analyst.db`, no call log, no caches; the 8B only), and logs have size, time and outcome only. `liveAsks()` in the browser tells the page whether the PC answers questions.
@@ -47,10 +47,21 @@ One-time setup:
 powershell -ExecutionPolicy Bypass -File scripts\live-demo.ps1   # needs Ollama with the model; Ctrl+C to stop
 ```
 
-It starts Ollama and Tailscale if they aren't running. Or double-click `LiveDemo.exe`, which runs the script in its own window: build it once with `dotnet publish scripts/LiveDemoLauncher -o publish/live-demo` (it remembers this checkout's folder, so build it on the PC that runs the demo).
+It starts Ollama and Tailscale if they aren't running.
+
+**Or double-click `LiveDemo.exe`**, a window that runs the script for you (build it once with `dotnet publish scripts/LiveDemoLauncher -o publish/live-demo`; it remembers this checkout's folder, so build it on the PC that runs the demo). It shows:
+- whether it's on, and the public address (Copy);
+- what's left of the run's 100 reads and 100 questions, and how many visitors are at their hourly limit;
+- when it stops if nobody uses it, and at the latest;
+- **Reset run limits** (both run budgets full again) and **Reset visitor limits** (every visitor's hourly counts back to 0), without restarting it: for when someone you invited runs out;
+- **Stop**, and the log.
+
+Minimizing hides it to the tray (double-click the icon to bring it back; the icon's menu has the same buttons), with a notice 5 minutes before an idle stop. Closing it stops the demo (it asks first while it's on), and every way it stops ends with Funnel off: if the window itself is killed, the service sees its input close and stops, and the script turns Funnel off.
+
+How it talks to the service: the script's `-Controlled` switch starts the service with `--LiveDemo:Control=true`; the window then writes commands (`reset-run`, `reset-visitors`, `stop`, `status`) to its stdin and reads `@live-status {json}` lines (counts only) from its stdout (`LiveControl.cs`, `LiveControlProtocol.cs`, which the launcher compiles too). There is deliberately no HTTP way in: Funnel delivers visitors from this PC's own loopback, so a "local only" endpoint would be public. A plain script run doesn't read stdin.
 
 To try a Cloudflare preview of a branch (only one site may read the answers): set `VITE_LIVE_URL` for Preview builds too, and add `-AllowedOrigin https://<branch>.receipt-tracker-demo.pages.dev`.
 
 Trying it without the tunnel: run the API with `--urls http://localhost:5090 --LiveDemo:Enabled=true --LiveDemo:AllowedOrigin=http://localhost:4173`, then `VITE_LIVE_URL=http://localhost:5090 npm run build:demo` and `npx vite preview --mode demo`.
 
-Design spec: [docs/superpowers/specs/2026-09-28-live-demo-design.md](superpowers/specs/2026-09-28-live-demo-design.md).
+Design specs: [docs/superpowers/specs/2026-09-28-live-demo-design.md](superpowers/specs/2026-09-28-live-demo-design.md), and for the window [2026-12-05-live-demo-window-design.md](superpowers/specs/2026-12-05-live-demo-window-design.md).
