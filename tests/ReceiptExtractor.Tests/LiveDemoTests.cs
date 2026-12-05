@@ -476,6 +476,19 @@ public sealed class LiveDemoTests : IAsyncLifetime
         Assert.Contains($"\"today\":\"{today:yyyy-MM-dd}\"", gateway.Requests[0].Messages[1].Content.Replace(" ", ""));
     }
 
+    [Fact]
+    public async Task Answers_carry_the_receipts()
+    {
+        _gateway = new ScriptedGateway(FoodAnswer);
+        await Start();
+
+        var answer = await (await Ask()).Content.ReadFromJsonAsync<JsonElement>();
+
+        var receipts = answer.GetProperty("receipts");
+        Assert.Equal("₱200.00", receipts.GetProperty("sum").GetString());
+        Assert.Equal(receipts.GetProperty("count").GetInt32(), receipts.GetProperty("items").GetArrayLength());
+    }
+
     public static TheoryData<string, object[], string, string> BadQuestions => new()
     {
         { Question, [Posted("a1", total: 0)], "receipts", "Total is required and must be more than zero." },

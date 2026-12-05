@@ -106,6 +106,24 @@ public sealed class AnalystEndpointsTests : IAsyncLifetime
         Assert.False(body.TryGetProperty("latency_ms", out _));
     }
 
+    [Fact]
+    public async Task Ask_returns_the_receipts()
+    {
+        _gateway.Script = new ScriptedGateway(Sql(TotalSql, "Total spent."), Answer(TotalAnswer));
+
+        var body = await Json(await Ask("How much have I spent?"));
+
+        var receipts = body.GetProperty("receipts");
+        Assert.Equal(3, receipts.GetProperty("count").GetInt32());
+        Assert.Equal("total_php", receipts.GetProperty("measure").GetString());
+        Assert.Equal("₱580.50", receipts.GetProperty("sum").GetString());
+        Assert.Equal("newest", receipts.GetProperty("order").GetString());
+        var first = receipts.GetProperty("items")[0];
+        Assert.Equal("2026-10-20", first.GetProperty("date").GetString());
+        Assert.Equal("₱150.50", first.GetProperty("value").GetString());
+        Assert.False(string.IsNullOrEmpty(first.GetProperty("id").GetString()));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

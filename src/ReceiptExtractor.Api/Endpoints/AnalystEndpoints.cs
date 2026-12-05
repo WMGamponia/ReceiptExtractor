@@ -8,6 +8,21 @@ public sealed record ReceiptsDatabase(string Path);
 
 public sealed record AskRequest(string? Question);
 
+/// <summary>One receipt behind an answer; <see cref="Value"/> is its value of the list's measure, formatted.</summary>
+public sealed record AskReceiptItem(string Id, string? Date, string? Merchant, string? Category, string Value);
+
+/// <summary>
+/// The receipts behind an answer (<see cref="AnswerReceipts"/>), with money formatted like the rows. Items may be fewer
+/// than Count (at most 200).
+/// </summary>
+public sealed record AskReceipts(int Count, string Measure, string Sum, string Order, IReadOnlyList<AskReceiptItem> Items)
+{
+    public static AskReceipts? From(AnswerReceipts? receipts) => receipts is null ? null : new(receipts.Count,
+        receipts.Measure, AnswerChecks.Format(receipts.Measure, receipts.Sum), receipts.Order,
+        receipts.Items.Select(i => new AskReceiptItem(i.Id, i.Date, i.Merchant, i.Category,
+            AnswerChecks.Format(receipts.Measure, i.Value))).ToList());
+}
+
 /// <summary>
 /// One answer for the Ask page. Rows are already formatted the way the answer step saw them (money as ₱1,234.50),
 /// so the page needs no copy of that rule.
@@ -15,7 +30,7 @@ public sealed record AskRequest(string? Question);
 public sealed record AskResponse(string Answer, string? Sql, string? Interpretation, IReadOnlyList<string> Columns,
     IReadOnlyList<string[]> Rows, bool Truncated, int Attempts, string? Model, bool SqlCached, bool AnswerCached,
     int LatencyMs, decimal CostUsd, int UnconfirmedCount, int UndatedCount, IReadOnlyList<string> Routing, bool Refused,
-    bool Failed)
+    bool Failed, AskReceipts? Receipts = null)
 {
     /// <summary>The page's view of an answer (also the live demo's POST /api/ask).</summary>
     public static AskResponse From(AnalystAnswer answer)
@@ -26,7 +41,7 @@ public sealed record AskResponse(string Answer, string? Sql, string? Interpretat
         return new AskResponse(answer.Answer, answer.Sql, answer.Interpretation, answer.Columns, rows,
             answer.Truncated, answer.Attempts, answer.Model, answer.SqlCached, answer.AnswerCached, answer.LatencyMs,
             answer.CostUsd, answer.UnconfirmedCount, answer.UndatedCount, answer.Routing, answer.Refused,
-            answer.Failed);
+            answer.Failed, AskReceipts.From(answer.Receipts));
     }
 }
 
