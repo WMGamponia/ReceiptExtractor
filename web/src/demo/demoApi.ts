@@ -18,6 +18,7 @@ import {
 } from '../api'
 import { confidenceFlag, type FieldConfidence, type Scored } from '../confidence'
 import { formatPeso, todayIso, vatWarnings } from '../format'
+import { demoAnswer } from './analystAnswers'
 import { csvDataUrl, receiptsCsv } from './csv'
 import { createLiveReader, type LiveHints, type LiveReader, type LiveStatus } from './liveReader'
 import modelAnswers from './model-answers.json'
@@ -512,14 +513,9 @@ export const demoApi = {
       return summarize(load(), period, date ?? todayIso())
     }),
 
-  // The AI analyst runs on the user's PC. (Placeholder: the example answers come next.)
-  askAnalyst: (_question: string, _signal?: AbortSignal): Promise<AnalystAnswer> =>
-    later(() => ({
-      answer: 'The analyst needs the app running on your PC.',
-      sql: null, interpretation: null, columns: [], rows: [], truncated: false, attempts: 0, model: null,
-      sqlCached: false, answerCached: false, latencyMs: 0, costUsd: 0, unconfirmedCount: 0, undatedCount: 0,
-      routing: [], refused: false, failed: true,
-    })),
+  // The AI analyst needs the model on the user's PC: only the Ask page's example questions are answered here.
+  askAnalyst: (question: string, _signal?: AbortSignal): Promise<AnalystAnswer> =>
+    later(() => demoAnswer(question, load(), todayIso())),
 
   // No model calls on the demo site.
   getAnalystUsage: (days = 30): Promise<AnalystUsage> =>
