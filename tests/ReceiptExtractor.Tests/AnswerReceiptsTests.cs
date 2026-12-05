@@ -163,6 +163,52 @@ public sealed class AnswerReceiptsTests
         Assert.True(list is null || list.Count == 1);
     }
 
+    // Final review: a value may only match the stat its expression can produce.
+    [Theory]
+    [InlineData("SELECT total_php, receipt_date FROM v_receipts WHERE merchant = 'Grab' ORDER BY receipt_date DESC LIMIT 1")]
+    [InlineData("SELECT round(sum(CASE WHEN receipt_date >= '2026-10-01' THEN total_php ELSE 0 END), 2) AS oct, " +
+        "round(sum(CASE WHEN receipt_date < '2026-10-01' THEN total_php ELSE 0 END), 2) AS sep FROM v_receipts")]
+    [InlineData("SELECT round(sum(total_php) FILTER (WHERE category = 'Transport'), 2) AS t FROM v_receipts " +
+        "WHERE receipt_date BETWEEN '2026-10-01' AND '2026-10-31'")]
+    [InlineData("SELECT round(sum(iif(category = 'Transport', total_php, 0)), 2) AS t FROM v_receipts")]
+    [InlineData("SELECT total_php FROM v_receipts WHERE merchant = 'Grab' LIMIT 1")]
+    [InlineData("SELECT count(*) FROM v_receipts LIMIT 1 OFFSET 0")]
+    [InlineData("SELECT count(*) FROM v_receipts LIMIT 0, 1")]
+    public void Coincidences_give_none(string sql)
+    {
+        Assert.Null(Find(sql));
+    }
+
+    [Fact]
+    public void A_comment_does_not_change_the_order()
+    {
+        var list = Find("SELECT count(*) FROM v_receipts WHERE merchant = 'Jollibee' -- my note");
+
+        Assert.Equal(["J3", "J2", "J1"], Ids(list!));
+    }
+
+    [Fact]
+    public void Nothing_counted_gives_none()
+    {
+        Assert.Null(Find("SELECT 'Nope' AS m, count(*) AS n FROM v_receipts WHERE merchant = 'Nope'"));
+    }
+
+    [Fact]
+    public void A_named_column_wins_over_the_count()
+    {
+        AnalystReceipt[] receipts =
+        [
+            new("V1", "Confirmed", "Shop", new DateOnly(2026, 10, 1), 10m, 1m, null, null, null, null, "Other"),
+            new("V2", "Confirmed", "Shop", new DateOnly(2026, 10, 2), 10m, 2m, null, null, null, null, "Other"),
+        ];
+
+        var list = Find("SELECT round(sum(vat_php), 2) AS vat FROM v_receipts", receipts); // ₱3.00 VAT, 2 receipts
+
+        Assert.Equal("vat_php", list?.Measure);
+        receipts[1] = receipts[1] with { VatAmount = 1m }; // ₱2.00 VAT equals the count of 2
+        Assert.Equal("vat_php", Find("SELECT round(sum(vat_php), 2) AS vat FROM v_receipts", receipts)?.Measure);
+    }
+
     private static AnalystReceipt[] Many(int n) => Enumerable.Range(0, n)
         .Select(i => new AnalystReceipt($"R{i}", "Confirmed", "Shop", new DateOnly(2026, 1, 1).AddDays(i), 10m + i,
             null, null, null, null, null, "Other"))

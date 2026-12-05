@@ -61,6 +61,13 @@ can't match a column the query never mentions (fewer coincidences, e.g. a 0.00 m
 the summary shows its sum, and each item shows its value. For "VAT this year" the summary reads "… · VAT ₱X" and the
 items show VAT, so the number on screen is the number in the answer.
 
+**Tighter after the final review** (implemented): a value may match only the stat its own expression can produce:
+a sum only with `sum(col)`/`total(col)` in the SELECT list, an average only with `avg(col)`, a minimum or maximum only
+with `min(col)`/`max(col)` or `ORDER BY col ASC|DESC LIMIT 1` (`ORDER BY` anything else with `LIMIT 1`, such as "my
+latest receipt", gives no list). A named column's stat is tried before the count. Conditional sums (`CASE`, `FILTER`,
+`iif`), `OFFSET` and `LIMIT a, b` give no list, and so does a count of 0. Without this, "my last Jollibee receipt" with
+2 receipts in scope matched the max and listed both.
+
 **Reconciliation** (values match within 0.01):
 - No `GROUP BY`, no `LIMIT` other than `LIMIT 1` on a one-row result: the result has exactly one row, at least one
   numeric value, and **every** numeric value equals one of the stats (count, or a sum/avg/min/max).
@@ -123,8 +130,8 @@ needs a new request on both endpoints with its own limits and a copy in demoApi,
 nobody checks row by row; their count and sum are the check.
 
 Demo site: `analystAnswers.ts` gives its four examples the same `receipts` field, computed from the demo's confirmed
-receipts with the same rules (count includes
-receipts without a total, newest first, cap 200, `formatPeso`): "last month" and "by category last month" get
+receipts with the same rules (the receipts the
+example counted; the demo can't confirm a receipt without a total; newest first, cap 200, `formatPeso`): "last month" and "by category last month" get
 lists; "top 5 merchants" doesn't (a ranking); the Filipino food-this-year example does. The live demo needs nothing:
 it returns `AskResponse`. `/receipts/:id` works on the demo already.
 
