@@ -46,12 +46,12 @@ Keep ROADMAP.md checkboxes in sync too.
   Python merchant port (`merchant_names.py`) must match `MerchantNames.cs` (shared cases).
   Every model call goes through `LlmGateway` (OpenAI-compatible `/v1/chat/completions`; the local 8B follows
   `Ollama:Model`/`Ollama:BaseUrl` unless `Analyst:Local` is set). Calls are logged to `analyst.db` in the data folder
-  (`LlmCallLog`), never with prompt or answer text. `AddAnalyst` is for the app only, never the live demo.
+  (`LlmCallLog`), never with prompt or answer text. `AddAnalyst` is for the app only; the live demo registers the analyst with `AddLiveAnalyst` (no files: analyst.db, the call log and the caches are files; 8B only), so nothing a visitor asks is kept.
   `ANALYST_OLLAMA=1` runs the real-model smoke test (`OllamaFact`).
   Endpoints: `Endpoints/AnalystEndpoints.cs` (`POST /api/analyst/ask`, `GET /api/analyst/usage`), mapped in
-  `Program.cs` only, never the live demo (LiveDemoTests). The Ask page's `ANALYST_EXAMPLES` (`web/src/api.ts`) are
+  `Program.cs` only; the live demo maps `POST /api/ask` instead, never `/api/analyst/*` (LiveDemoTests). The Ask page's `ANALYST_EXAMPLES` (`web/src/api.ts`) are
   answered on the demo site by `web/src/demo/analystAnswers.ts` (a test checks every example gets an answer; the "not counted" notes match `AnswerChecks.ReviewLines` via `tests/review-lines-cases.json`); when
-  the ask endpoint's response changes, change `AnalystAnswer` in api.ts and demoApi too.
+  the ask endpoint's response changes, change `AnalystAnswer` in api.ts and demoApi too (`demoApi.askAnalyst`/`liveReader.ask` and `LiveAsk.Check` share the question and receipt rules; keep them in sync; `liveAsks()` says whether the PC answers questions).
   The loop is `AnalystService` (prompts `prompts/system.md` and `answer.md`; `prompt_version` hashes every
   `prompts/*.md`). Code formats money and checks every number in the answer (`AnswerChecks`); the model never does
   date math (`QuestionContext`). Tiers in `Analyst:Routing` order (default list in code only, never in appsettings:

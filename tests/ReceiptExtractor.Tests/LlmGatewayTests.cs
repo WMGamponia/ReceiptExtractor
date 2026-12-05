@@ -52,6 +52,19 @@ public sealed class LlmGatewayTests : IDisposable
         new(LlmTask.Sql, [new ChatMessage("user", text)], Tier: tier);
 
     [Fact]
+    public async Task Gateway_with_NoLlmCallLog_creates_no_file()
+    {
+        var options = new AnalystOptions { Local = { BaseUrl = "http://ollama:11434/v1", Model = "m" } };
+        var gateway = new LlmGateway(new ChatCompletionClient(new StubHttpClientFactory(new StubHandler())),
+            new NoLlmCallLog(), Options.Create(options), TimeProvider.System);
+
+        var result = await gateway.CompleteAsync(Ask(), CancellationToken.None);
+
+        Assert.Equal("SELECT 1", result.Content);
+        Assert.Empty(Directory.GetFileSystemEntries(_dir));
+    }
+
+    [Fact]
     public async Task Successful_call_returns_content_and_logs_it()
     {
         var before = DateTimeOffset.UtcNow.AddSeconds(-1);

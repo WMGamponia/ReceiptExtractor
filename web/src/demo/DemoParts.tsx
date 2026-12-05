@@ -1,7 +1,7 @@
 // What only the demo site shows (`npm run build:demo`): a banner saying it's a demo, sample receipts to "upload",
 // and, while the author runs scripts/live-demo.ps1, a note that visitors' own photos are read on the author's PC.
 import { useEffect, useState } from 'react'
-import { liveStatus, resetDemo, SAMPLE_PHOTOS } from './demoApi'
+import { liveAsks, liveStatus, resetDemo, SAMPLE_PHOTOS } from './demoApi'
 import type { LiveStatus } from './liveReader'
 
 /** The author's PC, if it's reading photos right now (null while checking, when it isn't, or with no live demo). */
@@ -19,13 +19,48 @@ function useLiveStatus(): LiveStatus | null {
   return status
 }
 
+/** True while the author's PC will answer questions too (checked once on mount). */
+function useLiveAsks(): boolean {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    let current = true
+    liveAsks().then((v) => {
+      if (current) setOn(v)
+    })
+    return () => {
+      current = false
+    }
+  }, [])
+  return on
+}
+
+/** Above the Ask page's question box while questions go to the author's PC. */
+export function LiveAskNotice() {
+  const live = useLiveAsks()
+  if (!live) return null
+  return (
+    <p className="live-note" role="status">
+      While the author's PC is on, your question and your demo receipts' fields are sent there to answer it; nothing is
+      kept.
+    </p>
+  )
+}
+
+/** The label before the Ask page's example questions. */
+export function AskExamplesLabel() {
+  const live = useLiveAsks()
+  return <span className="muted">{live ? 'Any question works. Or try:' : 'Try:'}</span>
+}
+
 export function DemoBanner() {
   const live = useLiveStatus()
   return (
     <div className="demo-banner" role="note">
       <span>
         <strong>Demo</strong> with made-up receipts
-        {live ? "; photos you add are sent to the author's PC to be read." : '; nothing leaves your browser.'}
+        {live
+          ? "; photos you add are sent to the author's PC to be read, and it answers questions too."
+          : '; nothing leaves your browser.'}
       </span>
       <button
         className="small"

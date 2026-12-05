@@ -6,9 +6,10 @@ using ReceiptExtractor.Api.Extraction;
 namespace ReceiptExtractor.Api.LiveDemo;
 
 /// <summary>
-/// The live demo (scripts/live-demo.ps1): a separate, minimal app that only reads photos for the demo site, through
-/// Tailscale Funnel. It registers no database and no storage, so nothing a visitor sends can be kept.
-/// See docs/superpowers/specs/2026-09-28-live-demo-design.md.
+/// The live demo (scripts/live-demo.ps1): a separate, minimal app that only reads photos and answers questions about
+/// the receipts a visitor posts, for the demo site, through Tailscale Funnel. It registers no database, no storage and
+/// no analyst files, so nothing a visitor sends can be kept.
+/// See docs/superpowers/specs/2026-09-28-live-demo-design.md and 2026-12-05-live-analyst-design.md.
 /// </summary>
 public static class LiveDemoApp
 {
@@ -36,16 +37,22 @@ public static class LiveDemoApp
         builder.Services.Configure<LiveDemoOptions>(builder.Configuration.GetSection("LiveDemo"));
         builder.Services.AddOllamaExtractor(builder.Configuration);
         builder.Services.AddSingleton<ReadGate>();
+        builder.Services.AddLiveAnalyst(builder.Configuration);
 
         // Funnel hands us requests from this PC: trust its X-Forwarded-For (from loopback only, the default).
         builder.Services.Configure<ForwardedHeadersOptions>(o => o.ForwardedHeaders = ForwardedHeaders.XForwardedFor);
-        builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(options.AllowedOrigin).WithMethods("GET", "POST")));
+        builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(options.AllowedOrigin).WithMethods("GET", "POST")
+            .WithHeaders("content-type"))); // questions are JSON, which needs a preflight (photos are a form, which doesn't)
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.AddPolicy(LiveDemoEndpoints.VisitorPolicy, http => options.PerVisitorPerHour > 0
                 ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = options.PerVisitorPerHour, Window = TimeSpan.FromHours(1) })
+                : RateLimitPartition.GetNoLimiter("everyone"));
+            o.AddPolicy(LiveDemoEndpoints.QuestionPolicy, http => options.QuestionsPerVisitorPerHour > 0
+                ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = options.QuestionsPerVisitorPerHour, Window = TimeSpan.FromHours(1) })
                 : RateLimitPartition.GetNoLimiter("everyone"));
             // Before a photo is taken in: at most one being read, MaxWaiting waiting and one more on its way, so the
             // photos held in memory stay few. The rest are told it's busy without being uploaded.
@@ -55,9 +62,11 @@ public static class LiveDemoApp
                         _ => new ConcurrencyLimiterOptions { PermitLimit = options.MaxWaiting + 2, QueueLimit = 0 })
                     : RateLimitPartition.GetNoLimiter("other"));
             o.OnRejected = (context, _) => new ValueTask(
-                (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var _) // the hourly window; uploads have none
-                    ? Results.Problem(LiveDemoEndpoints.OverLimit(options.PerVisitorPerHour), statusCode: StatusCodes.Status429TooManyRequests)
-                    : Results.Problem(LiveDemoEndpoints.Busy, statusCode: StatusCodes.Status503ServiceUnavailable))
+                (context.HttpContext.Request.Path == LiveDemoEndpoints.AskPath // only the hourly limit applies to questions
+                    ? Results.Problem(LiveDemoEndpoints.QuestionLimit(options.QuestionsPerVisitorPerHour), statusCode: StatusCodes.Status429TooManyRequests)
+                    : context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var _) // the hourly window; uploads have none
+                        ? Results.Problem(LiveDemoEndpoints.OverLimit(options.PerVisitorPerHour), statusCode: StatusCodes.Status429TooManyRequests)
+                        : Results.Problem(LiveDemoEndpoints.Busy, statusCode: StatusCodes.Status503ServiceUnavailable))
                 .ExecuteAsync(context.HttpContext));
         });
 
@@ -78,7 +87,8 @@ public static class LiveDemoApp
         {
             var model = app.Services.GetRequiredService<IOptions<OllamaOptions>>().Value.Model;
             Console.WriteLine();
-            Console.WriteLine($"  Live demo: reading photos with {model}, at most {options.Budget}; stops at {DateTime.Now + options.StopAfter:HH:mm}.");
+            Console.WriteLine($"  Live demo: reading photos with {model}, at most {options.Budget}, and answering at most " +
+                $"{options.QuestionBudget} questions; stops at {DateTime.Now + options.StopAfter:HH:mm}.");
             Console.WriteLine();
 
             var stop = new Timer(_ => app.Lifetime.StopApplication(), null, options.StopAfter, Timeout.InfiniteTimeSpan);

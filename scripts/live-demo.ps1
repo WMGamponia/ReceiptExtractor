@@ -1,6 +1,6 @@
 <#
   Live demo: for a few hours, visitors of the demo site (receipt-tracker-demo.pages.dev) can have their own receipt
-  photos read by the model on this PC. Nothing is stored. See docs/superpowers/specs/2026-09-28-live-demo-design.md.
+  photos read by the model on this PC, and ask questions about their demo receipts. Nothing is stored. See docs/superpowers/specs/2026-09-28-live-demo-design.md.
 
     powershell -ExecutionPolicy Bypass -File scripts\live-demo.ps1
 

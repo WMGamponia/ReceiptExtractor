@@ -17,11 +17,7 @@ public static class AnalystServices
         services.Configure<AnalystOptions>(configuration.GetSection("Analyst"));
         services.AddOptions<AnalystOptions>().PostConfigure<IOptions<OllamaOptions>>((o, ollama) =>
         {
-            if (string.IsNullOrWhiteSpace(o.Local.Model)) o.Local.Model = ollama.Value.Model;
-            var ollamaV1 = ollama.Value.BaseUrl.TrimEnd('/') + "/v1";
-            if (string.IsNullOrWhiteSpace(o.Local.BaseUrl)) o.Local.BaseUrl = ollamaV1;
-            if (string.IsNullOrWhiteSpace(o.LocalLarge.BaseUrl)) o.LocalLarge.BaseUrl = ollamaV1;
-            if (string.IsNullOrWhiteSpace(o.Judge.BaseUrl)) o.Judge.BaseUrl = ollamaV1;
+            UseOllamaForLocal(o, ollama.Value);
             if (o.Routing.Count == 0) o.Routing.AddRange(AnalystOptions.DefaultRouting);
             o.LogPath = DesktopMode.InDataRoot(dataRoot, o.LogPath);
         });
@@ -37,11 +33,23 @@ public static class AnalystServices
         services.AddSingleton(sp => new AnalystCache(sp.GetRequiredService<IOptions<AnalystOptions>>().Value.LogPath,
             sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IOptions<AnalystOptions>>(),
             sp.GetRequiredService<ILogger<AnalystCache>>()));
+        services.AddSingleton<IAnalystCache>(sp => sp.GetRequiredService<AnalystCache>());
+        services.AddSingleton<ILlmCallLog>(sp => sp.GetRequiredService<LlmCallLog>());
         services.AddSingleton<LlmGateway>();
         services.AddSingleton<ILlmGateway>(sp => sp.GetRequiredService<LlmGateway>());
         services.AddSingleton<AnalystService>();
         services.AddSingleton<AnalystJudge>();
         return services;
+    }
+
+    /// <summary>The local tiers run on Ollama: its model and URL, unless "Analyst" sets their own (app and live demo).</summary>
+    internal static void UseOllamaForLocal(AnalystOptions o, OllamaOptions ollama)
+    {
+        if (string.IsNullOrWhiteSpace(o.Local.Model)) o.Local.Model = ollama.Model;
+        var ollamaV1 = ollama.BaseUrl.TrimEnd('/') + "/v1";
+        if (string.IsNullOrWhiteSpace(o.Local.BaseUrl)) o.Local.BaseUrl = ollamaV1;
+        if (string.IsNullOrWhiteSpace(o.LocalLarge.BaseUrl)) o.LocalLarge.BaseUrl = ollamaV1;
+        if (string.IsNullOrWhiteSpace(o.Judge.BaseUrl)) o.Judge.BaseUrl = ollamaV1;
     }
 }
 

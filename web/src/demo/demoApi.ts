@@ -18,9 +18,9 @@ import {
 } from '../api'
 import { confidenceFlag, type FieldConfidence, type Scored } from '../confidence'
 import { formatPeso, todayIso, vatWarnings } from '../format'
-import { demoAnswer } from './analystAnswers'
+import { demoAnswer, NEEDS_APP } from './analystAnswers'
 import { csvDataUrl, receiptsCsv } from './csv'
-import { createLiveReader, type LiveHints, type LiveReader, type LiveStatus } from './liveReader'
+import { createLiveReader, LiveRejected, WENT_OFFLINE, type LiveHints, type LiveReader, type LiveReceipt, type LiveStatus } from './liveReader'
 import modelAnswers from './model-answers.json'
 import { summarize } from './periods'
 import { sampleReceipts } from './sampleReceipts'
@@ -48,6 +48,12 @@ const livePhotos = /* @__PURE__ */ new Map<string, File>()
 
 /** The author's PC, if it's reading photos right now (null when it isn't, or with no live demo). */
 export const liveStatus = (): Promise<LiveStatus | null> => live?.status() ?? Promise.resolve(null)
+
+/** The author's PC is on and has /api/ask (the key is there, null or not, only on a version that answers questions). */
+export const liveAsks = async (): Promise<boolean> => {
+  const status = await liveStatus()
+  return status !== null && 'questionsPerVisitorPerHour' in status
+}
 
 /** Tests: stand in for the author's PC. */
 export function setLiveReader(reader: LiveReader | undefined) {
@@ -130,6 +136,19 @@ function initialReceipts(): DemoReceipt[] {
     return r
   })
   return [...toReview, ...confirmed]
+}
+
+/** What the PC is told: confirmed receipts with their fields, the rest as id and status only. */
+function liveReceipts(): LiveReceipt[] {
+  return load().map((r) =>
+    r.status === 'Confirmed'
+      ? {
+          id: r.id, status: r.status, merchant: r.merchant, date: r.date, total: r.total, vatAmount: r.vatAmount,
+          vatableSales: r.vatableSales, vatExemptSales: r.vatExemptSales, discount: r.discount, serviceCharge: r.serviceCharge,
+          category: r.category,
+        }
+      : { id: r.id, status: r.status },
+  )
 }
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------
@@ -325,6 +344,10 @@ const later = <T>(make: () => T): Promise<T> => new Promise((resolve, reject) =>
 
 // --- The API ----------------------------------------------------------------------------------------------------------
 
+/** The PC's question limit on merchant names (LiveAsk.MaxMerchantLength): the demo refuses what the PC would. */
+const MAX_MERCHANT_LENGTH = 200
+const LONG_MERCHANT = `Merchant names can be at most ${MAX_MERCHANT_LENGTH} characters.`
+
 export const demoApi = {
   listReceipts: () =>
     later(() => {
@@ -369,6 +392,7 @@ export const demoApi = {
       if ((update.vatExemptSales ?? 0) < 0) errors.vatExemptSales = ["VAT-exempt sales can't be negative."]
       if ((update.discount ?? 0) < 0) errors.discount = ['Enter the discount as a positive amount.']
       if ((update.serviceCharge ?? 0) < 0) errors.serviceCharge = ['Enter the service charge as a positive amount.']
+      if ((update.merchant?.trim().length ?? 0) > MAX_MERCHANT_LENGTH) errors.merchant = [LONG_MERCHANT]
       if (Object.keys(errors).length > 0) throw new ApiError(400, 'One or more validation errors occurred.', errors)
 
       // Only the editable fields, whatever else the caller's object carries (like the API's ReceiptUpdate DTO).
@@ -417,7 +441,15 @@ export const demoApi = {
                 ? 'Already confirmed.'
                 : missing.length > 0
                   ? `Missing ${missing.join(', ')} — open it to fill in.`
-                  : null
+                  : r.vatExemptSales != null && r.vatExemptSales < 0
+                    ? "VAT-exempt sales can't be negative."
+                    : r.discount != null && r.discount < 0
+                      ? 'Enter the discount as a positive amount.'
+                      : r.serviceCharge != null && r.serviceCharge < 0
+                        ? 'Enter the service charge as a positive amount.'
+                        : (r.merchant?.trim().length ?? 0) > MAX_MERCHANT_LENGTH
+                          ? LONG_MERCHANT
+                          : null
         if (reason) {
           result.skipped.push({ id, name: r?.name ?? '(unknown)', reason })
           continue
@@ -514,8 +546,20 @@ export const demoApi = {
     }),
 
   // The AI analyst needs the model on the user's PC: only the Ask page's example questions are answered here.
-  askAnalyst: (question: string, _signal?: AbortSignal): Promise<AnalystAnswer> =>
-    later(() => demoAnswer(question, load(), todayIso())),
+  askAnalyst: async (question: string, signal?: AbortSignal): Promise<AnalystAnswer> => {
+    const example = () => later(() => demoAnswer(question, load(), todayIso()))
+    if (live && (await liveAsks())) {
+      try {
+        return await live.ask(question, liveReceipts(), todayIso(), signal)
+      } catch (e) {
+        if (signal?.aborted) throw e
+        // Off, or the PC refused this question: as if it were off. Anything else (limit, busy, timeout) is the PC's own message.
+        const gone = e instanceof LiveRejected || (e as Error).message === WENT_OFFLINE
+        if (!gone && (await example()).answer === NEEDS_APP) throw e
+      }
+    }
+    return example()
+  },
 
   // No model calls on the demo site.
   getAnalystUsage: (days = 30): Promise<AnalystUsage> =>

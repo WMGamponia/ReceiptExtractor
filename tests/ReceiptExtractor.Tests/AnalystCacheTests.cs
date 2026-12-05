@@ -15,6 +15,18 @@ public sealed class AnalystCacheTests : IDisposable
 
     private string DbPath => Path.Combine(_dir, "analyst.db");
 
+    [Fact]
+    public void NoAnalystCache_never_hits()
+    {
+        IAnalystCache cache = new NoAnalystCache();
+
+        cache.PutSql("k", new CachedSql("SELECT 1", "x", "local", "m"));
+        cache.PutAnswer("k", "a");
+
+        Assert.Null(cache.TryGetSql("k"));
+        Assert.Null(cache.TryGetAnswer("k"));
+    }
+
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

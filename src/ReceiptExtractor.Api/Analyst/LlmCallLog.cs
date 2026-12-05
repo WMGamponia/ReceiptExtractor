@@ -11,7 +11,7 @@ public sealed record LlmCall(DateTimeOffset At, LlmTask Task, string Tier, strin
 /// The llm_calls table in analyst.db, a file separate from receipts.db. A failed write is logged as a warning and
 /// never fails the call it describes.
 /// </summary>
-public sealed class LlmCallLog(string path, ILogger<LlmCallLog> logger)
+public sealed class LlmCallLog(string path, ILogger<LlmCallLog> logger) : ILlmCallLog
 {
     private readonly Lock _lock = new();
     private bool _created;

@@ -125,4 +125,85 @@ public sealed class AnalystConnectionTests : IDisposable
 
         Assert.Equal(2, Query(analyst, "SELECT * FROM v_receipts").Count);
     }
+
+    private static AnalystReceipt Posted(ReceiptRecord r) => new(r.Id.ToString().ToUpperInvariant(), r.Status.ToString(),
+        r.Merchant, r.Date, r.Total, r.VatAmount, r.VatableSales, r.VatExemptSales, r.Discount, r.ServiceCharge, r.Category);
+
+    [Fact]
+    public void FromReceipts_matches_Open()
+    {
+        var receipts = new[]
+        {
+            AnalystTestDb.Receipt("Jollibee", new DateOnly(2026, 11, 2), 250.50m),
+            AnalystTestDb.Receipt("JOLLIBEE FOODS CORP", new DateOnly(2026, 11, 3), 99m),
+            AnalystTestDb.Receipt("Grab", null, 75m),
+            AnalystTestDb.Receipt("Grab", new DateOnly(2026, 11, 4), 80m, ReceiptStatus.NeedsReview),
+            AnalystTestDb.Receipt("Mercury Drug", new DateOnly(2026, 11, 5), 10m, ReceiptStatus.Failed, "Health"),
+            AnalystTestDb.Receipt(null, new DateOnly(2026, 11, 6), 12.25m, category: null),
+        };
+        receipts[0].VatAmount = 26.84m;
+        receipts[0].VatableSales = 223.66m;
+        receipts[1].Discount = 5.5m;
+        receipts[1].ServiceCharge = 9m;
+        receipts[5].VatExemptSales = 12.25m;
+        _db.Add(receipts);
+
+        using var fromFile = AnalystConnection.Open(_db.Path);
+        using var inMemory = AnalystConnection.FromReceipts(receipts.Select(Posted).ToList());
+
+        foreach (var sql in new[] { "SELECT * FROM v_receipts ORDER BY receipt_id", "SELECT * FROM v_merchants ORDER BY merchant" })
+        {
+            var expected = Query(fromFile, sql);
+            var actual = Query(inMemory, sql);
+            Assert.NotEmpty(expected);
+            Assert.Equal(expected.Count, actual.Count);
+            for (var i = 0; i < expected.Count; i++)
+                Assert.Equal(expected[i], actual[i]);
+        }
+        Assert.Equal(fromFile.UnconfirmedCount, inMemory.UnconfirmedCount);
+        Assert.Equal(fromFile.UndatedCount, inMemory.UndatedCount);
+        Assert.Equal(1, inMemory.UnconfirmedCount);
+        Assert.Equal(1, inMemory.UndatedCount);
+    }
+
+    [Fact]
+    public void FromReceipts_is_query_only()
+    {
+        using var analyst = AnalystConnection.FromReceipts(
+            [new AnalystReceipt("A1", "Confirmed", "Grab", new DateOnly(2026, 11, 2), 10m, null, null, null, null, null, "Food")]);
+
+        Assert.Throws<SqliteException>(() => Query(analyst, "INSERT INTO temp.v_receipts (receipt_id) VALUES ('x')"));
+    }
+
+    [Fact]
+    public void FromReceipts_has_every_column_the_views_read()
+    {
+        using var analyst = AnalystConnection.FromReceipts([]);
+        var columns = Query(analyst, "SELECT name FROM pragma_table_info('Receipts', 'main')")
+            .Select(r => (string)r[0]!).ToHashSet();
+
+        var read = System.Text.RegularExpressions.Regex.Matches(AnalystResources.ViewsSql, @"(?<![\w.])r\.(\w+)")
+            .Select(m => m.Groups[1].Value).Distinct().ToList();
+
+        Assert.NotEmpty(read);
+        Assert.All(read, column => Assert.Contains(column, columns));
+    }
+
+    [Fact]
+    public void FromReceipts_keeps_temp_data_in_memory()
+    {
+        using var analyst = AnalystConnection.FromReceipts([]);
+
+        Assert.Equal(2L, Query(analyst, "PRAGMA temp_store").Single()[0]); // 2 = MEMORY
+    }
+
+    [Fact]
+    public void Merchant_names_are_data()
+    {
+        const string name = "'); DROP TABLE Receipts; --";
+        using var analyst = AnalystConnection.FromReceipts(
+            [new AnalystReceipt("A1", "Confirmed", name, new DateOnly(2026, 11, 2), 10m, null, null, null, null, null, "Food")]);
+
+        Assert.Equal(name, Assert.Single(Query(analyst, "SELECT merchant_as_printed FROM v_receipts"))[0]);
+    }
 }

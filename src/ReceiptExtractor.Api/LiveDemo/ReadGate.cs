@@ -3,28 +3,34 @@ using Microsoft.Extensions.Options;
 namespace ReceiptExtractor.Api.LiveDemo;
 
 /// <summary>
-/// The GPU reads one photo at a time. A few more may wait their turn; past that, visitors are told it's busy.
-/// At most <see cref="LiveDemoOptions.Budget"/> reads per run (counted in memory, so a new run starts a new budget).
+/// The GPU does one thing at a time: reads a photo or answers a question. A few more may wait their turn; past that,
+/// visitors are told it's busy. Each kind has its own budget per run (<see cref="LiveDemoOptions.Budget"/> photos,
+/// <see cref="LiveDemoOptions.QuestionBudget"/> questions), counted in memory, so a new run starts a new budget.
 /// </summary>
 public sealed class ReadGate(IOptions<LiveDemoOptions> options)
 {
+    public enum Work { Photo, Question }
+
     public enum Refusal { Busy, BudgetUsed }
 
-    /// <summary>Either a turn (dispose it when the read is done) or why there isn't one.</summary>
+    /// <summary>Either a turn (dispose it when the work is done) or why there isn't one.</summary>
     public sealed record Result(IDisposable? Turn, Refusal? Refused);
 
     private readonly SemaphoreSlim _gpu = new(1, 1);
-    private int _inLine; // being read + waiting
-    private int _used;
+    private int _inLine; // being worked on + waiting, both kinds
+    private readonly int[] _used = new int[2]; // per kind
 
     public int InLine => Volatile.Read(ref _inLine);
-    public int Used => Volatile.Read(ref _used);
-    public int Left => Math.Max(0, options.Value.Budget - Used);
+    public int Used(Work kind) => Volatile.Read(ref _used[(int)kind]);
+    public int Left(Work kind) => Math.Max(0, Budget(kind) - Used(kind));
 
-    public async Task<Result> WaitTurnAsync(CancellationToken ct)
+    private int Budget(Work kind) => kind == Work.Question ? options.Value.QuestionBudget : options.Value.Budget;
+
+    public async Task<Result> WaitTurnAsync(Work kind, CancellationToken ct)
     {
         var o = options.Value;
-        if (Used >= o.Budget)
+        var budget = Budget(kind);
+        if (Used(kind) >= budget)
             return new(null, Refusal.BudgetUsed);
 
         if (Interlocked.Increment(ref _inLine) > o.MaxWaiting + 1)
@@ -43,9 +49,9 @@ public sealed class ReadGate(IOptions<LiveDemoOptions> options)
             throw;
         }
 
-        if (Interlocked.Increment(ref _used) > o.Budget) // the budget ran out while this one waited
+        if (Interlocked.Increment(ref _used[(int)kind]) > budget) // the budget ran out while this one waited
         {
-            Interlocked.Decrement(ref _used);
+            Interlocked.Decrement(ref _used[(int)kind]);
             Release();
             return new(null, Refusal.BudgetUsed);
         }
