@@ -189,6 +189,7 @@ describe('demoApi with the live demo', () => {
     const reader: LiveReader = {
       status: async () => (online ? { model: 'qwen3-vl:8b-instruct', perVisitorPerHour: 20 } : null),
       read: (file, onStart, hints) => new Promise((resolve, reject) => pending.push({ file, hints, onStart, resolve, reject })),
+      ask: async () => Promise.reject(new Error('not used')),
     }
     setLiveReader(reader)
     return pending
@@ -388,7 +389,7 @@ describe('confidence (like ExtractionWorker)', () => {
   }
 
   async function readLive(answer: LiveAnswer) {
-    setLiveReader({ status: async () => ({ model: 'm', perVisitorPerHour: null }), read: async (_f, onStart) => (onStart() ? answer : null) })
+    setLiveReader({ status: async () => ({ model: 'm', perVisitorPerHour: null }), read: async (_f, onStart) => (onStart() ? answer : null), ask: async () => Promise.reject(new Error('not used')) })
     const r = await demoApi.uploadReceipt(new File(['x'], 'mine.jpg', { type: 'image/jpeg' }))
     await vi.waitFor(async () => expect((await demoApi.getReceipt(r.id)).status).not.toMatch(/Queued|Processing/))
     return demoApi.getReceipt(r.id)

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createLiveReader, WENT_OFFLINE } from './liveReader'
+import { createLiveReader, LiveRejected, WENT_OFFLINE, type LiveReceipt } from './liveReader'
 
 const BASE = 'https://receipt-demo.tail1234.ts.net'
 const STATUS = { model: 'qwen3-vl:8b-instruct', perVisitorPerHour: 20 }
@@ -143,6 +143,54 @@ describe('createLiveReader', () => {
     await expect(live.read(photo(), () => true)).rejects.toThrow(WENT_OFFLINE)
     expect(await live.status()).toBeNull()
     expect(fetchFn).toHaveBeenCalledTimes(1) // no status call: it just went offline
+  })
+
+  describe('ask', () => {
+    const ANSWER = { answer: 'You spent 250.00.', sql: 'SELECT 1', interpretation: null, columns: [], rows: [], truncated: false, attempts: 1 }
+    const RECEIPTS: LiveReceipt[] = [
+      { id: 'a', status: 'Confirmed', merchant: 'Jollibee', date: '2026-09-01', total: 250, category: 'Food' },
+      { id: 'b', status: 'NeedsReview' },
+    ]
+
+    it('posts the question, today and the receipts, and returns the answer', async () => {
+      const fetchFn = vi.fn<typeof fetch>(async () => json(200, ANSWER))
+
+      const answer = await createLiveReader(BASE, fetchFn)!.ask('Where did I spend most?', RECEIPTS, '2026-12-05')
+
+      expect(answer).toEqual(ANSWER)
+      const [url, init] = fetchFn.mock.calls[0]
+      expect(url).toBe(`${BASE}/api/ask`)
+      expect(init?.method).toBe('POST')
+      expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
+      expect(JSON.parse(init!.body as string)).toEqual({ question: 'Where did I spend most?', today: '2026-12-05', receipts: RECEIPTS })
+    })
+
+    it("passes on the service's reason for a 429", async () => {
+      const limit = "You've reached the demo's limit of 10 questions an hour; try again later."
+      const live = createLiveReader(BASE, vi.fn<typeof fetch>(async () => json(429, { detail: limit })))!
+      await expect(live.ask('q', RECEIPTS, '2026-12-05')).rejects.toThrow(limit)
+    })
+
+    it('a 400 is LiveRejected, so the demo can fall back', async () => {
+      const live = createLiveReader(BASE, vi.fn<typeof fetch>(async () => json(400, { errors: { question: ['Too long.'] } })))!
+      const error = await live.ask('q', RECEIPTS, '2026-12-05').catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(LiveRejected)
+      expect((error as Error).message).toBe('Too long.')
+    })
+
+    it('a network error is reported as offline, and remembered', async () => {
+      const fetchFn = vi.fn<typeof fetch>(async () => Promise.reject(new TypeError('Failed to fetch')))
+      const live = createLiveReader(BASE, fetchFn)!
+
+      await expect(live.ask('q', RECEIPTS, '2026-12-05')).rejects.toThrow(WENT_OFFLINE)
+      expect(await live.status()).toBeNull()
+      expect(fetchFn).toHaveBeenCalledTimes(1)
+    })
+
+    it('a stopped service is reported as offline', async () => {
+      const live = createLiveReader(BASE, vi.fn<typeof fetch>(async () => new Response('Bad Gateway', { status: 502 })))!
+      await expect(live.ask('q', RECEIPTS, '2026-12-05')).rejects.toThrow(WENT_OFFLINE)
+    })
   })
 
   it("one failure doesn't block the next photo", async () => {
