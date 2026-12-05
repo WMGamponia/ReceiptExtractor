@@ -82,9 +82,10 @@ npm test             # unit tests (formatting, VAT warnings)
 
 **Ask page** (`/ask`): questions to the AI analyst, with example questions, the answer, the SQL (click to open),
 the result table, a badge (model, cached, cost, time) and a Usage section. It needs Ollama running; the first
-question can take a while while the model loads. On the demo site only the example questions get an answer, worked
-out in the browser from the demo's receipts (`src/demo/analystAnswers.ts`); anything else says the analyst needs the
-app on your PC.
+question can take a while while the model loads. On the demo site the example questions are answered in the browser from the
+demo's receipts (`src/demo/analystAnswers.ts`); any other question goes to the author's PC while the live demo is on
+(`liveAsks()`, `POST /api/ask`, with a notice above the question box) and otherwise says the analyst needs the app on
+your PC.
 
 **On your phone:** with both running, open `http://<your-PC's-IP>:5173` on the same Wi-Fi. "Take photo" opens the camera.
 
@@ -266,7 +267,7 @@ src/ReceiptExtractor.Api/
   Hosting/       desktop mode: data folder next to the exe, opens the browser, checks Ollama
   Seeding/       demo data for an empty database (Docker): labeled receipts + made-up ones
   Export/        CSV export (Excel-friendly: UTF-8 BOM, formula-safe text)
-  LiveDemo/      live demo mode: extract-only, no database or storage, limits (scripts/live-demo.ps1)
+  LiveDemo/      live demo mode: extract-only, no database or storage, limits; photos (`/api/extract`) and questions (`/api/ask`, `LiveAnalyst.cs`) (scripts/live-demo.ps1)
   Analyst/       AI analyst: read-only connection + views (views.sql), SQL guard, merchant grouping,
                  model gateway + call log (analyst.db), question → answer loop with 8B → 14B routing
                  (AnalystService), SQL and answer caches (AnalystCache), eval runner mode and its
@@ -331,4 +332,5 @@ The rest of the notes from building and tuning it (the main ones are in the [REA
 - **Config lists merge by index.** An `Analyst:Routing` list in `appsettings.json` could never be replaced by a shorter one from `settings.json` or an environment variable, so the default routing lives in code.
 - **Pipes deadlock on Windows.** The judge run hung after 23 answers: Python wrote every request before reading any reply, and both 4 KB pipe buffers filled. The eval now feeds the requests from a separate thread.
 - **A run-to-run diff needs the same cases on both sides.** New cases first showed up as "newly passing"; the diff now only compares cases the committed run had.
+- **A live demo can't keep files, even by accident.** The questions endpoint registers the analyst with `AddLiveAnalyst` and an in-memory SQLite connection; a real-model check with `TEMP` pointed at an empty folder left it empty.
 - **Image size didn't matter.** After fixing the sideways photos, the eval scored the same at 1536, 2048 and 4080 px.

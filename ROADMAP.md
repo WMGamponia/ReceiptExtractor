@@ -65,6 +65,7 @@ Steps to take the project from scope to finished.
   - [x] Cloudflare Pages, redeploys on every push to `main`
 - ~~"Try it live" link from my PC~~ — dropped: without a domain (so no Cloudflare Access) it would be a public, login-free door into my PC where every visitor sees everyone else's uploads
 - [x] Live demo, on demand instead: while I run `scripts/live-demo.ps1`, the demo site sends visitors' own photos to an extract-only mode of the API on my PC (Tailscale Funnel) and keeps the results in their browser. Nothing is stored on the PC; 20 per visitor an hour, 100 per run, stops after 3 hours
+- [x] The live demo answers questions too: on the demo site, any question over a visitor's own demo receipts goes to `POST /api/ask` on my PC (the 8B only, in memory, no files); 10 questions per visitor an hour, 100 per run
 - [x] Record a 30-second GIF of the real local flow: `docs/demo.gif` (synthetic receipt, made-up data only), in the README
 
 ## 10. Write the README
