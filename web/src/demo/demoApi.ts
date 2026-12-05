@@ -18,9 +18,9 @@ import {
 } from '../api'
 import { confidenceFlag, type FieldConfidence, type Scored } from '../confidence'
 import { formatPeso, todayIso, vatWarnings } from '../format'
-import { demoAnswer } from './analystAnswers'
+import { demoAnswer, NEEDS_APP } from './analystAnswers'
 import { csvDataUrl, receiptsCsv } from './csv'
-import { createLiveReader, type LiveHints, type LiveReader, type LiveStatus } from './liveReader'
+import { createLiveReader, LiveRejected, WENT_OFFLINE, type LiveHints, type LiveReader, type LiveReceipt, type LiveStatus } from './liveReader'
 import modelAnswers from './model-answers.json'
 import { summarize } from './periods'
 import { sampleReceipts } from './sampleReceipts'
@@ -48,6 +48,12 @@ const livePhotos = /* @__PURE__ */ new Map<string, File>()
 
 /** The author's PC, if it's reading photos right now (null when it isn't, or with no live demo). */
 export const liveStatus = (): Promise<LiveStatus | null> => live?.status() ?? Promise.resolve(null)
+
+/** The author's PC is on and has /api/ask (the key is there, null or not, only on a version that answers questions). */
+export const liveAsks = async (): Promise<boolean> => {
+  const status = await liveStatus()
+  return status !== null && 'questionsPerVisitorPerHour' in status
+}
 
 /** Tests: stand in for the author's PC. */
 export function setLiveReader(reader: LiveReader | undefined) {
@@ -130,6 +136,19 @@ function initialReceipts(): DemoReceipt[] {
     return r
   })
   return [...toReview, ...confirmed]
+}
+
+/** What the PC is told: confirmed receipts with their fields, the rest as id and status only. */
+function liveReceipts(): LiveReceipt[] {
+  return load().map((r) =>
+    r.status === 'Confirmed'
+      ? {
+          id: r.id, status: r.status, merchant: r.merchant, date: r.date, total: r.total, vatAmount: r.vatAmount,
+          vatableSales: r.vatableSales, vatExemptSales: r.vatExemptSales, discount: r.discount, serviceCharge: r.serviceCharge,
+          category: r.category,
+        }
+      : { id: r.id, status: r.status },
+  )
 }
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------
@@ -514,8 +533,20 @@ export const demoApi = {
     }),
 
   // The AI analyst needs the model on the user's PC: only the Ask page's example questions are answered here.
-  askAnalyst: (question: string, _signal?: AbortSignal): Promise<AnalystAnswer> =>
-    later(() => demoAnswer(question, load(), todayIso())),
+  askAnalyst: async (question: string, signal?: AbortSignal): Promise<AnalystAnswer> => {
+    const example = () => later(() => demoAnswer(question, load(), todayIso()))
+    if (live && (await liveAsks())) {
+      try {
+        return await live.ask(question, liveReceipts(), todayIso(), signal)
+      } catch (e) {
+        if (signal?.aborted) throw e
+        // Off, or the PC refused this question: as if it were off. Anything else (limit, busy, timeout) is the PC's own message.
+        const gone = e instanceof LiveRejected || (e as Error).message === WENT_OFFLINE
+        if (!gone && (await example()).answer === NEEDS_APP) throw e
+      }
+    }
+    return example()
+  },
 
   // No model calls on the demo site.
   getAnalystUsage: (days = 30): Promise<AnalystUsage> =>

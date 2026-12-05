@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Receipt, ReceiptUpdate } from '../api'
-import { vatWarnings } from '../format'
+import type { AnalystAnswer, Receipt, ReceiptUpdate } from '../api'
+import { todayIso, vatWarnings } from '../format'
 import { receiptsCsv } from './csv'
-import { demoApi, MIN_CONFIDENCE, NEEDS_MODEL, PAGE_CLOSED, resetDemo, SAMPLE_PHOTOS, setLiveReader, setMinConfidence, UPLOAD_AGAIN } from './demoApi'
-import type { LiveAnswer, LiveHints, LiveReader } from './liveReader'
+import { demoAnswer, NEEDS_APP } from './analystAnswers'
+import { demoApi, liveAsks, MIN_CONFIDENCE, NEEDS_MODEL, PAGE_CLOSED, resetDemo, SAMPLE_PHOTOS, setLiveReader, setMinConfidence, UPLOAD_AGAIN } from './demoApi'
+import { LiveRejected, WENT_OFFLINE, type LiveAnswer, type LiveHints, type LiveReader, type LiveReceipt, type LiveStatus } from './liveReader'
 import { periodFor, summarize } from './periods'
 import { sampleReceipts } from './sampleReceipts'
 
@@ -428,5 +429,91 @@ describe('confidence (like ExtractionWorker)', () => {
       next.resetDemo()
       vi.unstubAllGlobals()
     }
+  })
+})
+
+const OTHER_QUESTION = 'Where did I spend most?'
+
+describe("askAnalyst while the author's PC is on", () => {
+  const PC_ANSWER: AnalystAnswer = { ...demoAnswer(OTHER_QUESTION, [], '2026-12-05'), answer: 'The PC says: Food.', sql: 'SELECT 1', attempts: 1 }
+  const EXAMPLE = 'How much did I spend last month?'
+  const OTHER = OTHER_QUESTION
+  const WITH_ASK: LiveStatus = { model: 'm', perVisitorPerHour: 20, questionsPerVisitorPerHour: 10 }
+
+  function pc(status: LiveStatus | null, ask: LiveReader['ask']) {
+    const calls: Array<{ question: string; receipts: LiveReceipt[]; today: string }> = []
+    setLiveReader({
+      status: async () => status,
+      read: async () => null,
+      ask: (question, receipts, today, signal) => {
+        calls.push({ question, receipts, today })
+        return ask(question, receipts, today, signal)
+      },
+    })
+    return calls
+  }
+
+  afterEach(() => {
+    setLiveReader(undefined)
+    resetDemo()
+  })
+
+  it('sends the question, with confirmed receipts in full and the rest as id and status', async () => {
+    const calls = pc(WITH_ASK, async () => PC_ANSWER)
+    const before = await demoApi.listReceipts()
+    expect(before.some((r) => r.status !== 'Confirmed')).toBe(true)
+
+    const answer = await demoApi.askAnalyst(OTHER)
+
+    expect(answer).toEqual(PC_ANSWER)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].question).toBe(OTHER)
+    expect(calls[0].today).toBe(todayIso())
+    const sent = calls[0].receipts
+    expect(sent).toHaveLength(before.length)
+    const confirmed = sent.find((r) => r.status === 'Confirmed')!
+    const source = before.find((r) => r.id === confirmed.id)!
+    expect(confirmed).toEqual({
+      id: source.id, status: 'Confirmed', merchant: source.merchant, date: source.date, total: source.total, vatAmount: source.vatAmount,
+      vatableSales: source.vatableSales, vatExemptSales: source.vatExemptSales, discount: source.discount, serviceCharge: source.serviceCharge,
+      category: source.category,
+    })
+    expect(sent.filter((r) => r.status !== 'Confirmed').every((r) => Object.keys(r).sort().join() === 'id,status')).toBe(true)
+    for (const r of sent) for (const key of ['live', 'model', 'readyAt', 'imageUrl']) expect(r).not.toHaveProperty(key)
+  })
+
+  it.each([
+    ['is off', null],
+    ['has no /api/ask', { model: 'm', perVisitorPerHour: 20 } as LiveStatus],
+  ])('a PC that %s: an example gets the demo answer, anything else says it needs the app', async (_name, status) => {
+    const calls = pc(status, async () => PC_ANSWER)
+
+    expect((await demoApi.askAnalyst(EXAMPLE)).answer).not.toBe(NEEDS_APP)
+    expect((await demoApi.askAnalyst(OTHER)).answer).toBe(NEEDS_APP)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('a null limit still means the PC has /api/ask', async () => {
+    pc({ model: 'm', perVisitorPerHour: null, questionsPerVisitorPerHour: null }, async () => PC_ANSWER)
+    expect(await liveAsks()).toBe(true)
+    expect(await demoApi.askAnalyst(OTHER)).toEqual(PC_ANSWER)
+  })
+
+  it.each([
+    ['went offline', new Error(WENT_OFFLINE)],
+    ['refused the question', new LiveRejected('Too long.')],
+  ])('when the PC %s it is the same as off', async (_name, error) => {
+    pc(WITH_ASK, async () => Promise.reject(error))
+
+    expect((await demoApi.askAnalyst(EXAMPLE)).answer).not.toBe(NEEDS_APP)
+    expect((await demoApi.askAnalyst(OTHER)).answer).toBe(NEEDS_APP)
+  })
+
+  it('another error rejects with its message, except on an example, which the demo answers', async () => {
+    const limit = "You've reached the demo's limit of 10 questions an hour; try again later."
+    pc(WITH_ASK, async () => Promise.reject(new Error(limit)))
+
+    await expect(demoApi.askAnalyst(OTHER)).rejects.toThrow(limit)
+    expect((await demoApi.askAnalyst(EXAMPLE)).answer).not.toBe(NEEDS_APP)
   })
 })
