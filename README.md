@@ -118,7 +118,7 @@ The checks use a checksum every Philippine receipt has (VATable sales + 12% VAT 
 
 ## AI analyst
 
-The Ask page turns a question into SQL over your confirmed receipts, runs it read-only, and has a local model write the answer from the rows. Everything it says can be checked: the SQL and the rows are shown with every answer.
+The Ask page turns a question into SQL over your confirmed receipts, runs it read-only, and has a local model write the answer from the rows. Everything it says can be checked: the SQL and the rows are shown with every answer, and, when code can prove they add up to it, the receipts behind it ("The 6 receipts behind this answer · ₱746.75"), each linking to its page. Rankings and comparisons don't get a list: their table is the answer.
 
 ```mermaid
 flowchart LR

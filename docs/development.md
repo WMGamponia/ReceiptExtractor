@@ -64,7 +64,7 @@ dotnet test                                       # unit tests
 | `POST /api/receipts/{id}/reextract` | Re-extract with corrections: `{ "fields": {...}, "locked": ["total", "vat_amount"] }`. Locked fields are kept and given to the model as known-correct; it re-reads the rest |
 | `DELETE /api/receipts/{id}` | Delete the receipt and its image files (incl. the `.original` backup). **409** while the model is reading it |
 | `POST /api/receipts/delete` | Bulk delete `{ "ids": [...] }` (records + image files). Receipts the model is reading are skipped with a reason |
-| `POST /api/analyst/ask` | AI analyst: `{ "question": "..." }` (up to 500 characters, else **400**). Returns the answer, the SQL it ran, what it looked for, the columns and rows (formatted, money as ₱1,234.50), model, cache flags, cost and time. "Model not running", refusals and failures are a **200** with `failed`/`refused` set, so the page can show the analyst's own message |
+| `POST /api/analyst/ask` | AI analyst: `{ "question": "..." }` (up to 500 characters, else **400**). Returns the answer, the SQL it ran, what it looked for, the columns and rows (formatted, money as ₱1,234.50), the receipts behind the answer (`receipts`: count, measure, sum, order and up to 200 items, or null), model, cache flags, cost and time. "Model not running", refusals and failures are a **200** with `failed`/`refused` set, so the page can show the analyst's own message |
 | `GET /api/analyst/usage?days=30` | Model calls over the last 1-365 days (Manila days): cache hit rate, share per tier, escalations, fallbacks, failures, cost, and calls/cost per day. Judge calls (eval only) aren't counted |
 
 `src/ReceiptExtractor.Api/ReceiptExtractor.Api.http` has ready-made requests you can click in Visual Studio. The database (`receipts.db`) and uploaded images (`storage/`) are created on first run; columns added later are patched into an existing database on startup (`Data/SchemaPatches.cs`).
@@ -81,7 +81,9 @@ npm test             # unit tests (formatting, VAT warnings)
 ```
 
 **Ask page** (`/ask`): questions to the AI analyst, with example questions, the answer, the SQL (click to open),
-the result table, a badge (model, cached, cost, time) and a Usage section. It needs Ollama running; the first
+the result table, the receipts behind the answer (collapsed; 25 at a time; Date/Amount sort when all of them came;
+`Analyst/AnswerReceipts.cs` finds them from the answer's SQL and shows them only when they reconcile with it), a badge
+(model, cached, cost, time) and a Usage section. It needs Ollama running; the first
 question can take a while while the model loads. On the demo site the example questions are answered in the browser from the
 demo's receipts (`src/demo/analystAnswers.ts`); any other question goes to the author's PC while the live demo is on
 (`liveAsks()`, `POST /api/ask`, with a notice above the question box) and otherwise says the analyst needs the app on
