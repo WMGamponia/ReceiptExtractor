@@ -7,9 +7,9 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-# `npm run build` type-checks the tests too, and format.test.ts / confidence.test.ts import the cases shared with the
-# API and eval.
-COPY tests/vat-cases.json tests/confidence-cases.json /tests/
+# `npm run build` type-checks the tests too, and format.test.ts / confidence.test.ts / demo/analystAnswers.test.ts
+# import the cases shared with the API and eval.
+COPY tests/vat-cases.json tests/confidence-cases.json tests/review-lines-cases.json /tests/
 RUN npm run build
 
 # 2. Publish the API with the web app in its wwwroot (what publish.cmd does for the exe).
@@ -18,6 +18,8 @@ WORKDIR /src
 COPY src/ReceiptExtractor.Api/ReceiptExtractor.Api.csproj src/ReceiptExtractor.Api/
 RUN dotnet restore src/ReceiptExtractor.Api/ReceiptExtractor.Api.csproj
 COPY src/ReceiptExtractor.Api/ src/ReceiptExtractor.Api/
+# AI analyst prompts, embedded into the API from the repo root (../../prompts).
+COPY prompts/ prompts/
 COPY --from=web /web/dist/ src/ReceiptExtractor.Api/wwwroot/
 RUN dotnet publish src/ReceiptExtractor.Api/ReceiptExtractor.Api.csproj -c Release -o /out --no-restore -p:UseAppHost=false
 

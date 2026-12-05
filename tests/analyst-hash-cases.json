@@ -1,0 +1,29 @@
+[
+  {
+    "texts": [
+      "a"
+    ],
+    "hash": "ca978112ca1b"
+  },
+  {
+    "texts": [
+      "a",
+      "b"
+    ],
+    "hash": "7e18f737311b"
+  },
+  {
+    "texts": [
+      "a\r\nb"
+    ],
+    "hash": "7e18f737311b"
+  },
+  {
+    "texts": [
+      "hi",
+      "x\ry"
+    ],
+    "bom": true,
+    "hash": "abd09ed32010"
+  }
+]

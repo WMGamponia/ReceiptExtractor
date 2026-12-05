@@ -34,6 +34,39 @@ Keep ROADMAP.md checkboxes in sync too.
   never log fields or images. Uploads stay in memory only because of `WithFormOptions` on `/api/extract` (ASP.NET
   spools anything over 64 KB to %TEMP% otherwise). The web side is `web/src/demo/liveReader.ts` (`VITE_LIVE_URL`); visitor-facing messages
   live in `LiveDemoEndpoints` and `liveReader.ts`/`demoApi.ts`.
+- AI analyst (spec `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`, plans in `docs/superpowers/plans/`): code in
+  `src/ReceiptExtractor.Api/Analyst/`. It never writes to `receipts.db`: `AnalystConnection` opens it read-only per
+  question and builds the views from `Analyst/views.sql` as temp tables (not views: SqlGuard denies every base-table
+  read). `views.sql` and `prompts/*.md` are embedded in the API and read by the eval too; their hashes are
+  `schema_version`/`prompt_version` (LF via `.gitattributes`). `prompts/schema.md` must match the views
+  (AnalystResourcesTests) and use made-up examples only. Merchant grouping: `MerchantNames.cs` + `merchant-aliases.json`,
+  cases shared in `tests/merchant-cases.json`. Every new attack idea goes into `SqlGuardTests.Attack_is_blocked`.
+  Eval in `eval/analyst/`: `fixture.db` is made-up receipts rebuilt from a seed (today pinned to 2026-11-18; gold
+  SQL dates in `cases.yaml` follow it); `receipts_table.sql` must match the app's table (FixtureSchemaTests); the
+  Python merchant port (`merchant_names.py`) must match `MerchantNames.cs` (shared cases).
+  Every model call goes through `LlmGateway` (OpenAI-compatible `/v1/chat/completions`; the local 8B follows
+  `Ollama:Model`/`Ollama:BaseUrl` unless `Analyst:Local` is set). Calls are logged to `analyst.db` in the data folder
+  (`LlmCallLog`), never with prompt or answer text. `AddAnalyst` is for the app only, never the live demo.
+  `ANALYST_OLLAMA=1` runs the real-model smoke test (`OllamaFact`).
+  Endpoints: `Endpoints/AnalystEndpoints.cs` (`POST /api/analyst/ask`, `GET /api/analyst/usage`), mapped in
+  `Program.cs` only, never the live demo (LiveDemoTests). The Ask page's `ANALYST_EXAMPLES` (`web/src/api.ts`) are
+  answered on the demo site by `web/src/demo/analystAnswers.ts` (a test checks every example gets an answer; the "not counted" notes match `AnswerChecks.ReviewLines` via `tests/review-lines-cases.json`); when
+  the ask endpoint's response changes, change `AnalystAnswer` in api.ts and demoApi too.
+  The loop is `AnalystService` (prompts `prompts/system.md` and `answer.md`; `prompt_version` hashes every
+  `prompts/*.md`). Code formats money and checks every number in the answer (`AnswerChecks`); the model never does
+  date math (`QuestionContext`). Tiers in `Analyst:Routing` order (default list in code only, never in appsettings:
+lists merge by index; `local` 8B, then `local-large` 14B, default
+  `qwen3:14b` in `appsettings.json` and the `AnalystOptions` default, kept equal by a test; Docker doesn't pull it and a
+  missing tier is just skipped). The answer sentence is always the 8B's. `AnalystCache` keeps exact-match SQL and
+  answer caches in `analyst.db` (answer text included, 30-day purge); cached SQL always goes back through SqlGuard.
+  Eval: `python -m eval.analyst.run [--model local|large|routed]` (needs Ollama; caches off) drives the API's
+  `--AnalystEval:Enabled=true` mode and writes `eval/analyst/outputs/<model>.json`, which is committed: re-run them
+  after any prompt change, commit them and report the diff they print (`--offline` re-scores without a model).
+  `--judge` (or `python -m eval.analyst.judge`) adds the faithfulness judge: a separate pass on `qwen3:14b`
+  (`Analyst:Judge` tier, `prompts/judge.md`, eval only). The Python hashes (`eval/analyst/versions.py`) match
+  `AnalystResources.Hash` via the shared vectors in `tests/analyst-hash-cases.json`. CI runs `--offline --check`:
+  stale outputs, any failing adversarial case or routed under 85% fail it. Don't tune the prompts on held-out cases;
+  new cases go in as `holdout: true`.
 - Packaged exe: `publish.cmd` builds web/dist into the API's wwwroot, then a self-contained single-file
   win-x64 publish. Non-Development runs use a `data` folder next to the exe and port 5080 (`Hosting/DesktopMode.cs`).
 - Docker: `Dockerfile` (same app, Linux) + `docker-compose.yml` (app only; `--profile ai` adds Ollama + `ollama-pull`).

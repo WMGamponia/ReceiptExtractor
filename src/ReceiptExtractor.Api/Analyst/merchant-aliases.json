@@ -1,0 +1,19 @@
+{
+  "_comment": "Analyst merchant groups: canonical name -> other spellings. Matching uses MerchantNames.Key (case, punctuation, spaces and company suffixes like Corp/Inc/Foods ignored), so list only spellings whose key differs.",
+  "Jollibee": ["Jollibee Foods Corporation"],
+  "McDonald's": ["Golden Arches Development Corp", "McDo"],
+  "7-Eleven": ["Philippine Seven Corporation"],
+  "Mercury Drug": ["Mercury Drug Corporation"],
+  "Watsons": ["Watsons Personal Care Stores Phils", "Watson"],
+  "SM Supermarket": ["SM Supermarkets", "Supervalue Inc"],
+  "Puregold": ["Puregold Price Club"],
+  "Robinsons Supermarket": ["Robinsons Supermarket Corporation", "The Marketplace"],
+  "Grab": ["GrabCar", "GrabFood", "Grab Philippines", "MyTaxi.PH Inc"],
+  "Petron": ["Petron Corporation"],
+  "Shell": ["Pilipinas Shell Petroleum Corporation", "Pilipinas Shell"],
+  "Meralco": ["Manila Electric Company"],
+  "VECO": ["Visayan Electric Company"],
+  "PLDT": ["PLDT Home", "Philippine Long Distance Telephone Company"],
+  "Lazada": ["Lazada E-Services Philippines"],
+  "Shopee": ["Shopee Philippines"]
+}

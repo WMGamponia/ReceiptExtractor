@@ -7,6 +7,8 @@ import {
   CATEGORIES,
   type BulkConfirmResult,
   type BulkDeleteResult,
+  type AnalystAnswer,
+  type AnalystUsage,
   type Category,
   type LockableField,
   type Period,
@@ -16,6 +18,7 @@ import {
 } from '../api'
 import { confidenceFlag, type FieldConfidence, type Scored } from '../confidence'
 import { formatPeso, todayIso, vatWarnings } from '../format'
+import { demoAnswer } from './analystAnswers'
 import { csvDataUrl, receiptsCsv } from './csv'
 import { createLiveReader, type LiveHints, type LiveReader, type LiveStatus } from './liveReader'
 import modelAnswers from './model-answers.json'
@@ -509,6 +512,17 @@ export const demoApi = {
       tick()
       return summarize(load(), period, date ?? todayIso())
     }),
+
+  // The AI analyst needs the model on the user's PC: only the Ask page's example questions are answered here.
+  askAnalyst: (question: string, _signal?: AbortSignal): Promise<AnalystAnswer> =>
+    later(() => demoAnswer(question, load(), todayIso())),
+
+  // No model calls on the demo site.
+  getAnalystUsage: (days = 30): Promise<AnalystUsage> =>
+    later(() => ({
+      days, calls: 0, cacheHits: 0, cacheHitRate: 0, byTier: [], escalations: 0, fallbacks: 0, failures: 0, costUsd: 0,
+      perDay: [],
+    })),
 
   exportCsvUrl: (from: string, to: string) => {
     const rows = load()

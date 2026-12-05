@@ -68,7 +68,18 @@ Steps to take the project from scope to finished.
 - [x] Record a 30-second GIF of the real local flow: `docs/demo.gif` (synthetic receipt, made-up data only), in the README
 
 ## 10. Write the README
-- [ ] Architecture diagram
-- [ ] Eval results table
-- [ ] Tradeoffs made
-- [ ] "Why local-first" section — receipts are personal data, so on-device is a real feature, not just a cost hack
+- [x] Architecture diagram (how a receipt flows; how the AI analyst answers)
+- [x] Eval results table (extraction bake-off; AI analyst)
+- [x] Tradeoffs made (local-first, vision vs OCR, the analyst's trade-offs)
+- [x] "Why local-first" section — receipts are personal data, so on-device is a real feature, not just a cost hack
+
+## 11. AI analyst (ask questions in plain language)
+Spec: `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`. Local-first: the cloud is off by default.
+- [x] M1: read-only connection, curated views, schema description, SQL guard + attack tests
+- [x] M2: synthetic fixture DB, first 15 eval cases, execution-match scorer
+- [x] M3: LLM gateway (local 8B), call log, config
+- [x] M4: question → SQL → answer loop with retries; eval baseline
+- [x] M5: local 14B escalation, fallback, SQL and answer caches; compare 8B vs routed
+- [x] M6: 48 cases incl. Taglish and attacks (31 held out), faithfulness judge, run-to-run diff, CI check
+- [x] M7: API endpoints, Ask page (answer, SQL, result table, badge), usage stats, demo-site answers to the example questions
+- [x] M8: README: architecture diagram, how to try it, results table, trade-offs, lessons and known issues

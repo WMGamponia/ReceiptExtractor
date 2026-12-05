@@ -92,6 +92,49 @@ export interface Summary {
   next: string
 }
 
+/** The example questions on the Ask page; the demo site answers exactly these (demo/analystAnswers.ts). */
+export const ANALYST_EXAMPLES = [
+  'How much did I spend last month?',
+  'What are my top 5 merchants by spending?',
+  'Break down my spending by category last month',
+  'Magkano ang ginastos ko sa pagkain ngayong taon?',
+] as const
+
+/** POST /api/analyst/ask (Endpoints/AnalystEndpoints.cs). Rows are formatted by the server (money as ₱1,234.50). */
+export interface AnalystAnswer {
+  answer: string
+  sql: string | null
+  interpretation: string | null
+  columns: string[]
+  rows: string[][]
+  truncated: boolean // more rows than shown (the analyst stops at 500)
+  attempts: number
+  model: string | null // "tier:model", e.g. "local:qwen3-vl:8b-instruct"
+  sqlCached: boolean
+  answerCached: boolean
+  latencyMs: number
+  costUsd: number
+  unconfirmedCount: number
+  undatedCount: number
+  routing: string[]
+  refused: boolean
+  failed: boolean
+}
+
+/** GET /api/analyst/usage (Analyst/AnalystUsage.cs). Days are Manila days, oldest first. */
+export interface AnalystUsage {
+  days: number
+  calls: number
+  cacheHits: number
+  cacheHitRate: number
+  byTier: { tier: string; calls: number; share: number }[]
+  escalations: number
+  fallbacks: number
+  failures: number
+  costUsd: number
+  perDay: { date: string; calls: number; costUsd: number }[]
+}
+
 /** Receipts that can be deleted (not while the model is reading the image). */
 export const isDeletable = (r: Pick<Receipt, 'status'>) => r.status !== 'Processing'
 
@@ -187,6 +230,17 @@ const httpApi = {
 
   getSummary: (period: Period, date?: string) =>
     request<Summary>(`/api/summary?period=${period}${date ? `&date=${date}` : ''}`),
+
+  /** Asks the AI analyst a question about the confirmed receipts. */
+  askAnalyst: (question: string, signal?: AbortSignal) =>
+    request<AnalystAnswer>('/api/analyst/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+      signal,
+    }),
+
+  getAnalystUsage: (days = 30) => request<AnalystUsage>(`/api/analyst/usage?days=${days}`),
 
   /** Download link for confirmed receipts as CSV; `to` is exclusive, like Summary.end. */
   exportCsvUrl: (from: string, to: string) => `/api/receipts/export.csv?from=${from}&to=${to}`,

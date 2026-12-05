@@ -1,0 +1,53 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using ReceiptExtractor.Api.Extraction;
+using ReceiptExtractor.Api.Hosting;
+
+namespace ReceiptExtractor.Api.Analyst;
+
+public static class AnalystServices
+{
+    /// <summary>
+    /// The analyst's model gateway, call log and caches, for the app only (never the live demo: analyst.db is a file).
+    /// The local tier follows the "Ollama" settings unless "Analyst:Local" sets its own.
+    /// </summary>
+    public static IServiceCollection AddAnalyst(this IServiceCollection services, IConfiguration configuration,
+        string dataRoot)
+    {
+        services.Configure<AnalystOptions>(configuration.GetSection("Analyst"));
+        services.AddOptions<AnalystOptions>().PostConfigure<IOptions<OllamaOptions>>((o, ollama) =>
+        {
+            if (string.IsNullOrWhiteSpace(o.Local.Model)) o.Local.Model = ollama.Value.Model;
+            var ollamaV1 = ollama.Value.BaseUrl.TrimEnd('/') + "/v1";
+            if (string.IsNullOrWhiteSpace(o.Local.BaseUrl)) o.Local.BaseUrl = ollamaV1;
+            if (string.IsNullOrWhiteSpace(o.LocalLarge.BaseUrl)) o.LocalLarge.BaseUrl = ollamaV1;
+            if (string.IsNullOrWhiteSpace(o.Judge.BaseUrl)) o.Judge.BaseUrl = ollamaV1;
+            if (o.Routing.Count == 0) o.Routing.AddRange(AnalystOptions.DefaultRouting);
+            o.LogPath = DesktopMode.InDataRoot(dataRoot, o.LogPath);
+        });
+        services.AddSingleton<IValidateOptions<AnalystOptions>, AnalystOptionsValidator>();
+        services.AddOptions<AnalystOptions>().ValidateOnStart();
+
+        // Each tier sets its own timeout (the first call also loads the model), so the client has none.
+        services.AddHttpClient("analyst", http => http.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddSingleton<ChatCompletionClient>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(sp => new LlmCallLog(sp.GetRequiredService<IOptions<AnalystOptions>>().Value.LogPath,
+            sp.GetRequiredService<ILogger<LlmCallLog>>()));
+        services.AddSingleton(sp => new AnalystCache(sp.GetRequiredService<IOptions<AnalystOptions>>().Value.LogPath,
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IOptions<AnalystOptions>>(),
+            sp.GetRequiredService<ILogger<AnalystCache>>()));
+        services.AddSingleton<LlmGateway>();
+        services.AddSingleton<ILlmGateway>(sp => sp.GetRequiredService<LlmGateway>());
+        services.AddSingleton<AnalystService>();
+        services.AddSingleton<AnalystJudge>();
+        return services;
+    }
+}
+
+/// <summary>Bad tier or routing settings fail when the options are first read, with the reason.</summary>
+internal sealed class AnalystOptionsValidator : IValidateOptions<AnalystOptions>
+{
+    public ValidateOptionsResult Validate(string? name, AnalystOptions options) =>
+        options.Problem() is { } problem ? ValidateOptionsResult.Fail(problem) : ValidateOptionsResult.Success;
+}

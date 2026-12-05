@@ -42,7 +42,7 @@ jobs:
       - run: npm run build:demo # the static demo site (Cloudflare Pages)
 
   eval:
-    name: Extraction eval (cached model outputs)
+    name: Evals (cached model outputs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -50,13 +50,17 @@ jobs:
         with:
           python-version: "3.12"
       # Only what scoring needs; the OCR libraries in requirements.txt aren't used offline.
-      - run: pip install "ollama>=0.5.1" "pydantic>=2"
+      - run: pip install "ollama>=0.5.1" "pydantic>=2" "pyyaml>=6"
       - name: Scoring tests
         run: python -m unittest discover -s eval -p "test_*.py"
       # Fails if the prompt, model or dataset changed without re-running the eval (stale outputs),
       # or if core accuracy is under the 85% target from SCOPE.md. The table goes on the run's summary page.
       - name: Score the committed model outputs
         run: python eval/run_eval.py --offline --only vision --check
+      # AI analyst: fails if the prompts or views changed without re-running the analyst eval (stale outputs), if any
+      # adversarial case fails, or if the routed setup passes under 85% of the cases. No model needed.
+      - name: Score the committed analyst outputs
+        run: python -m eval.analyst.run --offline --check
 
   docker:
     name: Docker image builds

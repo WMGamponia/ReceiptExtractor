@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using ReceiptExtractor.Api.Analyst;
 using ReceiptExtractor.Api.Data;
 using ReceiptExtractor.Api.Endpoints;
 using ReceiptExtractor.Api.Extraction;
@@ -9,6 +10,13 @@ using ReceiptExtractor.Api.Hosting;
 using ReceiptExtractor.Api.LiveDemo;
 using ReceiptExtractor.Api.Seeding;
 using ReceiptExtractor.Api.Summaries;
+
+// python -m eval.analyst.run: the analyst on stdin/stdout JSON lines, no web server (Analyst/AnalystEvalRunner.cs).
+if (AnalystEvalRunner.IsRequested(args))
+{
+    Environment.ExitCode = await AnalystEvalRunner.MainAsync(args);
+    return;
+}
 
 // scripts/live-demo.ps1: a separate, storage-free app that only reads photos for the demo site (LiveDemo/).
 if (LiveDemoApp.IsRequested(args))
@@ -58,6 +66,8 @@ builder.Services.PostConfigure<StorageOptions>(o => o.ReceiptsPath = DesktopMode
 builder.Services.AddOllamaExtractor(builder.Configuration);
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddAnalyst(builder.Configuration, dataRoot); // AI analyst: model gateway + call log (analyst.db)
+builder.Services.AddSingleton(new ReceiptsDatabase(connection.DataSource)); // the analyst opens it read-only
 builder.Services.AddSingleton<ExtractionQueue>();
 builder.Services.AddHostedService<ExtractionWorker>();
 
@@ -86,6 +96,7 @@ app.UseStaticFiles();
 
 app.MapReceiptEndpoints();
 app.MapSummaryEndpoints();
+app.MapAnalystEndpoints();
 
 app.MapFallback("/api/{**path}", () => Results.NotFound()); // unknown API routes: 404, not the web page
 app.MapFallbackToFile("index.html");                         // everything else: the React app handles routing
