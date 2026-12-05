@@ -190,6 +190,14 @@ public sealed class AnalystConnectionTests : IDisposable
     }
 
     [Fact]
+    public void FromReceipts_keeps_temp_data_in_memory()
+    {
+        using var analyst = AnalystConnection.FromReceipts([]);
+
+        Assert.Equal(2L, Query(analyst, "PRAGMA temp_store").Single()[0]); // 2 = MEMORY
+    }
+
+    [Fact]
     public void Merchant_names_are_data()
     {
         const string name = "'); DROP TABLE Receipts; --";

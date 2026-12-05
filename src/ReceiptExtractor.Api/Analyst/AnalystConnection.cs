@@ -100,6 +100,9 @@ public sealed class AnalystConnection : IDisposable
                 }
                 transaction.Commit();
             }
+            // The temp schema (the materialized views) and sorter spills would otherwise go to files in %TEMP%.
+            // SqlGuard blocks PRAGMA, so a query can't undo this.
+            Execute(connection, "PRAGMA temp_store = MEMORY");
             return Prepare(connection);
         }
         catch

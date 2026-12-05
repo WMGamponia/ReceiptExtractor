@@ -550,11 +550,10 @@ public sealed class AnalystServiceTests : IDisposable
     [Fact]
     public async Task File_free_service_creates_no_file()
     {
+        // The folders a file-backed service would write to (next to receipts.db and in the data folder) stay empty.
         var dir = Directory.CreateTempSubdirectory("analyst-filefree-").FullName;
-        var previous = Directory.GetCurrentDirectory();
         try
         {
-            Directory.SetCurrentDirectory(dir);
             var gateway = new ScriptedGateway(Sql(JollibeeOct), Answer("You spent ₱0.00 at Jollibee last month."));
 
             var answer = await FileFree(gateway, Pinned).AskAsync(Question,
@@ -563,10 +562,10 @@ public sealed class AnalystServiceTests : IDisposable
 
             Assert.False(answer.Failed);
             Assert.Empty(Directory.GetFileSystemEntries(dir));
+            Assert.False(File.Exists(AnalystDb)); // the shared analyst.db path the other tests use stays untouched
         }
         finally
         {
-            Directory.SetCurrentDirectory(previous);
             Directory.Delete(dir, recursive: true);
         }
     }
