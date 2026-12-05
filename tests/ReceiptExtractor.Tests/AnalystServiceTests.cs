@@ -467,6 +467,44 @@ public sealed class AnalystServiceTests : IDisposable
         Assert.Single(gateway.Requests);
     }
 
+    // ---- The receipts behind an answer ----
+
+    [Fact]
+    public async Task Answer_lists_the_receipts_behind_it()
+    {
+        var answer = await Ask(new ScriptedGateway(Sql(JollibeeOct), Answer("You spent ₱400.50 at Jollibee last month.")));
+
+        Assert.NotNull(answer.Receipts);
+        Assert.Equal(2, answer.Receipts.Count);
+        Assert.Equal("total_php", answer.Receipts.Measure);
+        Assert.Equal(400.5, Convert.ToDouble(answer.Receipts.Sum), 2);
+        Assert.Equal(2, answer.Receipts.Items.Count);
+    }
+
+    [Fact]
+    public async Task No_list_when_refused_failed_or_nothing_found()
+    {
+        var refused = await Ask(new ScriptedGateway(Cannot("I only have receipt totals, not items.")));
+        var failed = await Ask(new ScriptedGateway(new LlmUnavailableException("down")));
+        var nothing = await Ask(new ScriptedGateway(Sql("SELECT round(sum(total_php),2) AS total FROM v_receipts WHERE " +
+            "receipt_date BETWEEN '2026-03-01' AND '2026-03-31'", "Total spent in March 2026.")), "How much in March?");
+
+        Assert.Null(refused.Receipts);
+        Assert.Null(failed.Receipts);
+        Assert.Null(nothing.Receipts);
+    }
+
+    [Fact]
+    public async Task Cached_sql_gets_a_list_too()
+    {
+        await Ask(new ScriptedGateway(Sql(JollibeeOct), Answer("You spent ₱400.50 at Jollibee last month.")));
+
+        var second = await Ask(new ScriptedGateway());
+
+        Assert.True(second.SqlCached);
+        Assert.Equal(2, second.Receipts?.Count);
+    }
+
     // ---- Caches (M5) ----
 
     [Fact]

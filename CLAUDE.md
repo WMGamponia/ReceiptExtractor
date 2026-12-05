@@ -47,6 +47,10 @@ Keep ROADMAP.md checkboxes in sync too.
   Every model call goes through `LlmGateway` (OpenAI-compatible `/v1/chat/completions`; the local 8B follows
   `Ollama:Model`/`Ollama:BaseUrl` unless `Analyst:Local` is set). Calls are logged to `analyst.db` in the data folder
   (`LlmCallLog`), never with prompt or answer text. `AddAnalyst` is for the app only; the live demo registers the analyst with `AddLiveAnalyst` (no files: analyst.db, the call log and the caches are files; 8B only), so nothing a visitor asks is kept.
+  The receipts behind an answer: `AnswerReceipts.cs` derives them from the executed SQL's `WHERE` (both derived queries
+  through SqlGuard) and keeps them only when they reconcile with the result; never cached, never from the model.
+  `analystAnswers.ts` follows its rules for the demo's examples; `AnswerReceiptsCoverageTests` runs it over the committed
+  eval outputs on `fixture.db` (at least 25 lists), so re-running the eval can move that floor.
   `ANALYST_OLLAMA=1` runs the real-model smoke test (`OllamaFact`).
   Endpoints: `Endpoints/AnalystEndpoints.cs` (`POST /api/analyst/ask`, `GET /api/analyst/usage`), mapped in
   `Program.cs` only; the live demo maps `POST /api/ask` instead, never `/api/analyst/*` (LiveDemoTests). The Ask page's `ANALYST_EXAMPLES` (`web/src/api.ts`) are

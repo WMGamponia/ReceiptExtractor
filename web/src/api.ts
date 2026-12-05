@@ -100,6 +100,24 @@ export const ANALYST_EXAMPLES = [
   'Magkano ang ginastos ko sa pagkain ngayong taon?',
 ] as const
 
+/** One receipt behind an answer (AskReceiptItem). `value` is its value of the list's measure, formatted. */
+export interface AnswerReceiptItem {
+  id: string
+  date: string | null
+  merchant: string | null
+  category: string | null
+  value: string // "₱245.50", or "none"
+}
+
+/** The receipts behind an answer (AskReceipts): shown only when they add up to it. `items` holds at most 200. */
+export interface AnswerReceipts {
+  count: number
+  measure: string // a v_receipts money column, e.g. "total_php" or "vat_php"
+  sum: string
+  order: 'newest' | 'largest' | 'smallest'
+  items: AnswerReceiptItem[]
+}
+
 /** POST /api/analyst/ask (Endpoints/AnalystEndpoints.cs). Rows are formatted by the server (money as ₱1,234.50). */
 export interface AnalystAnswer {
   answer: string
@@ -119,6 +137,7 @@ export interface AnalystAnswer {
   routing: string[]
   refused: boolean
   failed: boolean
+  receipts?: AnswerReceipts | null // missing from a live demo PC running an older build
 }
 
 /** GET /api/analyst/usage (Analyst/AnalystUsage.cs). Days are Manila days, oldest first. */

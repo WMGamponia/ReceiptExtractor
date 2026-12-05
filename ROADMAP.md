@@ -84,3 +84,4 @@ Spec: `docs/superpowers/specs/2026-12-03-ai-analyst-design.md`. Local-first: the
 - [x] M6: 48 cases incl. Taglish and attacks (31 held out), faithfulness judge, run-to-run diff, CI check
 - [x] M7: API endpoints, Ask page (answer, SQL, result table, badge), usage stats, demo-site answers to the example questions
 - [x] M8: README: architecture diagram, how to try it, results table, trade-offs, lessons and known issues
+- [x] The receipts behind an answer on the Ask page, found by code from the answer's SQL and shown only when they add up to it (spec `docs/superpowers/specs/2026-12-05-answer-receipts-design.md`)

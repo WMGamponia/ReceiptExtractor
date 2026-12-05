@@ -312,6 +312,8 @@ button:disabled { opacity: 0.6; cursor: default; }
   overflow-x: auto; white-space: pre-wrap; font-size: 0.85rem;
 }
 .ask-badge { margin-top: 0.75rem; font-weight: 500; }
+.ask-receipts { margin: 0.75rem 0; }
+.ask-receipts-sort { display: flex; gap: 0.25rem; margin-top: 0.5rem; }
 .ask-usage-days { height: 80px; gap: 2px; }
 .ask-usage-days .history-col { cursor: default; padding: 0; }
 .ask-usage-days .history-bar { background: var(--accent); max-width: none; border-radius: 3px 3px 0 0; }
