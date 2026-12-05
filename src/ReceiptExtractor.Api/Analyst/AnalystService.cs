@@ -42,21 +42,29 @@ public sealed class AnalystService(ILlmGateway gateway, TimeProvider time, IOpti
 
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public async Task<AnalystAnswer> AskAsync(string question, string databasePath, CancellationToken ct)
+    public Task<AnalystAnswer> AskAsync(string question, string databasePath, CancellationToken ct) =>
+        AskAsync(question, () => AnalystConnection.Open(databasePath), ct);
+
+    /// <summary>
+    /// Asks over whatever connection <paramref name="open"/> makes (disposed here), with <paramref name="today"/> as
+    /// the day the asker sees when given, else today in Manila.
+    /// </summary>
+    public async Task<AnalystAnswer> AskAsync(string question, Func<AnalystConnection> open, CancellationToken ct,
+        DateOnly? today = null)
     {
         var run = new Run(time.GetTimestamp());
         if (string.IsNullOrWhiteSpace(question) || question.Length > MaxQuestionLength)
             return Finish(run, TooLong, failed: true);
 
-        using var connection = AnalystConnection.Open(databasePath);
+        using var connection = open();
         run.Unconfirmed = connection.UnconfirmedCount;
         run.Undated = connection.UndatedCount;
         var merchants = Merchants(connection);
-        var today = Manila.Today(time);
-        var context = QuestionContext.Build(today, question, merchants);
+        var day = today ?? Manila.Today(time);
+        var context = QuestionContext.Build(day, question, merchants);
 
         var settings = options.Value;
-        var sqlKey = AnalystCache.SqlKey(question, today);
+        var sqlKey = AnalystCache.SqlKey(question, day);
         var chosen = FromCache(run, sqlKey, connection, ct);
         var routing = settings.Routing.Count > 0 ? settings.Routing : AnalystOptions.DefaultRouting;
         string? reason = null, lastFailure = null, firstUnavailable = null;

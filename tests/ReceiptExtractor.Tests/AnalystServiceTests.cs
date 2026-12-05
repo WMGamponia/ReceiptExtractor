@@ -506,6 +506,71 @@ public sealed class AnalystServiceTests : IDisposable
         Assert.Equal([LlmTask.Answer], gateway.Requests.Select(r => r.Task));
     }
 
+    private static AnalystReceipt Posted(string id, string status, string merchant, DateOnly date, decimal total,
+        string category = "Food") =>
+        new(id, status, merchant, date, total, null, null, null, null, null, category);
+
+    private static AnalystService FileFree(ScriptedGateway gateway, TimeProvider time) =>
+        new(gateway, time, Options.Create(new AnalystOptions { Routing = ["local"] }), new NoAnalystCache(),
+            new NoLlmCallLog());
+
+    [Fact]
+    public async Task Answers_over_posted_receipts()
+    {
+        var gateway = new ScriptedGateway(
+            Sql("SELECT round(sum(total_php),2) AS total FROM v_receipts WHERE category = 'Food'", "Total spent on food."),
+            Answer("You spent ₱200.00 on food."));
+        var receipts = new[]
+        {
+            Posted("A1", "Confirmed", "Jollibee", new DateOnly(2026, 11, 2), 120.50m),
+            Posted("A2", "Confirmed", "Mang Inasal", new DateOnly(2026, 11, 3), 79.50m),
+            Posted("A3", "NeedsReview", "Jollibee", new DateOnly(2026, 11, 4), 60m),
+        };
+
+        var answer = await FileFree(gateway, Pinned).AskAsync("How much did I spend on food?",
+            () => AnalystConnection.FromReceipts(receipts), CancellationToken.None);
+
+        Assert.False(answer.Failed);
+        Assert.Contains("₱200.00", answer.Answer);
+        Assert.Contains("1 receipt is still waiting for review and isn't counted.", answer.Answer);
+    }
+
+    [Fact]
+    public async Task Today_overrides_Manila()
+    {
+        var time = new FixedTime(new DateTimeOffset(2026, 12, 1, 0, 30, 0, Manila.Offset));
+        var gateway = new ScriptedGateway(Sql(JollibeeOct), Answer("₱0.00"));
+
+        await FileFree(gateway, time).AskAsync(Question, () => AnalystConnection.FromReceipts([]),
+            CancellationToken.None, today: new DateOnly(2026, 11, 30));
+
+        Assert.Contains("\"today\":\"2026-11-30\"", gateway.Requests[0].Messages[1].Content.Replace(" ", ""));
+    }
+
+    [Fact]
+    public async Task File_free_service_creates_no_file()
+    {
+        var dir = Directory.CreateTempSubdirectory("analyst-filefree-").FullName;
+        var previous = Directory.GetCurrentDirectory();
+        try
+        {
+            Directory.SetCurrentDirectory(dir);
+            var gateway = new ScriptedGateway(Sql(JollibeeOct), Answer("You spent ₱0.00 at Jollibee last month."));
+
+            var answer = await FileFree(gateway, Pinned).AskAsync(Question,
+                () => AnalystConnection.FromReceipts([Posted("A1", "Confirmed", "Jollibee", new DateOnly(2026, 11, 2), 10m)]),
+                CancellationToken.None);
+
+            Assert.False(answer.Failed);
+            Assert.Empty(Directory.GetFileSystemEntries(dir));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Sql_cache_misses_the_next_manila_day()
     {
