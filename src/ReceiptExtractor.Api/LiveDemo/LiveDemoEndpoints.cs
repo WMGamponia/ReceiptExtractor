@@ -83,7 +83,7 @@ public static class LiveDemoEndpoints
         await using (var stream = file.OpenReadStream())
             await stream.ReadExactlyAsync(image, ct);
 
-        var (turn, refused) = await gate.WaitTurnAsync(ct);
+        var (turn, refused) = await gate.WaitTurnAsync(ReadGate.Work.Photo, ct);
         if (refused is ReadGate.Refusal.Busy)
             return Results.Problem(Busy, statusCode: StatusCodes.Status503ServiceUnavailable);
         if (refused is ReadGate.Refusal.BudgetUsed)
@@ -103,7 +103,7 @@ public static class LiveDemoEndpoints
             var seconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 2);
             // How many fields were kept, never their values.
             log.LogInformation("Read a {Kb} KB photo for visitor {Visitor} in {Seconds}s ({Kept} fields kept); {Left} of {Budget} reads left",
-                image.Length / 1024, visitor, seconds, locked.Count, gate.Left, options.Value.Budget);
+                image.Length / 1024, visitor, seconds, locked.Count, gate.Left(ReadGate.Work.Photo), options.Value.Budget);
             var confidence = ConfidenceGate.WithLocked(result.Confidence ?? Confidence.None, locked);
             return corrections is null
                 ? Results.Ok(new LiveReading(result.Fields, result.Category, seconds, confidence))

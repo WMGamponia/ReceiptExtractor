@@ -14,10 +14,19 @@ public sealed class LiveDemoOptions
     /// <summary>Reads per run, for everyone together.</summary>
     public int Budget { get; set; } = 100;
 
-    /// <summary>Photos that may wait while one is being read; more are told the PC is busy.</summary>
+    /// <summary>Questions per visitor (IP address) per hour; 0 turns it off.</summary>
+    public int QuestionsPerVisitorPerHour { get; set; } = 10;
+
+    /// <summary>Questions answered per run, for everyone together (counted apart from <see cref="Budget"/>).</summary>
+    public int QuestionBudget { get; set; } = 100;
+
+    /// <summary>Photos or questions that may wait while the GPU is busy; more are told the PC is busy.</summary>
     public int MaxWaiting { get; set; } = 3;
 
     public TimeSpan ReadTimeout { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>How long a question may hold the GPU, from when it gets its turn.</summary>
+    public TimeSpan AskTimeout { get; set; } = TimeSpan.FromSeconds(90);
 
     /// <summary>The service shuts itself down after this long.</summary>
     public TimeSpan StopAfter { get; set; } = TimeSpan.FromHours(3);
