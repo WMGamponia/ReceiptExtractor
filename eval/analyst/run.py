@@ -166,7 +166,15 @@ def _write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
+def utf8_output(*streams) -> None:
+    """Print as UTF-8 even when Windows redirects output to a file in cp1252, which has no ₱ (the report crashed)."""
+    for stream in streams or (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
+    utf8_output()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", default="local", choices=MODELS)
     parser.add_argument("--case", help="run only this case id (writes runs/ only)")
