@@ -21,4 +21,5 @@ datasets/*
 tests/*
 !tests/vat-cases.json
 !tests/confidence-cases.json
+!tests/review-lines-cases.json
 Claude outputs
