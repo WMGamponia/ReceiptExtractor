@@ -25,8 +25,9 @@ public sealed class LlmGatewayTests : IDisposable
             if (Throw is not null) throw Throw;
             var body = JsonSerializer.Serialize(new
             {
-                choices = new[] { new { message = new { content } } },
-                usage = new { prompt_tokens = tokensIn, completion_tokens = tokensOut },
+                message = new { role = "assistant", content }, // Ollama's own /api/chat answer (local tiers)
+                prompt_eval_count = tokensIn,
+                eval_count = tokensOut,
             });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -162,7 +163,7 @@ public sealed class LlmGatewayTests : IDisposable
             Body = await request.Content!.ReadAsStringAsync(ct);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("""{"choices":[{"message":{"content":"ok"}}]}""", Encoding.UTF8, "application/json"),
+                Content = new StringContent("""{"message":{"role":"assistant","content":"ok"}}""", Encoding.UTF8, "application/json"),
             };
         }
     }
@@ -178,7 +179,7 @@ public sealed class LlmGatewayTests : IDisposable
 
         var body = JsonDocument.Parse(handler.Body!).RootElement;
         Assert.Equal("qwen3:14b", body.GetProperty("model").GetString());
-        Assert.Equal("none", body.GetProperty("reasoning_effort").GetString());
+        Assert.False(body.GetProperty("think").GetBoolean()); // reasoning_effort "none", in Ollama's own shape
         Assert.Equal(("local-large", "qwen3:14b"), (result.Tier, result.Model));
         var call = Assert.Single(log.Since(DateTimeOffset.MinValue));
         Assert.Equal(("local-large", "escalated: 3 failed attempts"), (call.Tier, call.RoutingReason));

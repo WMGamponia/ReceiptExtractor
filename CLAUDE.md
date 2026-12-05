@@ -48,8 +48,10 @@ Keep ROADMAP.md checkboxes in sync too.
   Eval in `eval/analyst/`: `fixture.db` is made-up receipts rebuilt from a seed (today pinned to 2026-11-18; gold
   SQL dates in `cases.yaml` follow it); `receipts_table.sql` must match the app's table (FixtureSchemaTests); the
   Python merchant port (`merchant_names.py`) must match `MerchantNames.cs` (shared cases).
-  Every model call goes through `LlmGateway` (OpenAI-compatible `/v1/chat/completions`; the local 8B follows
-  `Ollama:Model`/`Ollama:BaseUrl` unless `Analyst:Local` is set). Calls are logged to `analyst.db` in the data folder
+  Every model call goes through `LlmGateway` (Ollama tiers on Ollama's `/api/chat`, cloud tiers on OpenAI-compatible
+  `/chat/completions`; tier BaseUrls end in `/v1` either way; the local 8B follows `Ollama:Model`/`Ollama:BaseUrl`
+  unless `Analyst:Local` is set). A tier on the photo model also takes `Ollama:ContextLength`/`KeepAlive`
+  (`UseOllamaForLocal`): a different num_ctx makes Ollama reload the model on every photo/question switch. Calls are logged to `analyst.db` in the data folder
   (`LlmCallLog`), never with prompt or answer text. `AddAnalyst` is for the app only; the live demo registers the analyst with `AddLiveAnalyst` (no files: analyst.db, the call log and the caches are files; 8B only), so nothing a visitor asks is kept.
   The receipts behind an answer: `AnswerReceipts.cs` derives them from the executed SQL's `WHERE` (both derived queries
   through SqlGuard) and keeps them only when they reconcile with the result; never cached, never from the model.

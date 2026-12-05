@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using ReceiptExtractor.Api.Analyst;
 using ReceiptExtractor.Api.Data;
 using ReceiptExtractor.Api.Endpoints;
@@ -664,6 +665,27 @@ public sealed partial class LiveDemoTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_question_loads_the_model_the_way_a_photo_does()
+    {
+        // Ollama reloads a model asked for with another context size (~10 s per switch); /v1 can't send one.
+        var http = UseStubbedModel(FoodAnswer);
+        await Start();
+
+        (await Ask()).EnsureSuccessStatusCode();
+
+        var ollama = _app!.Services.GetRequiredService<IOptions<OllamaOptions>>().Value;
+        Assert.Equal(2, http.Requests.Count); // the SQL, then the answer sentence
+        Assert.All(http.Requests, request =>
+        {
+            Assert.Equal(ollama.BaseUrl.TrimEnd('/') + "/api/chat", request.Url.ToString());
+            var body = JsonDocument.Parse(request.Body).RootElement;
+            Assert.Equal(ollama.Model, body.GetProperty("model").GetString());
+            Assert.Equal(ollama.ContextLength, body.GetProperty("options").GetProperty("num_ctx").GetInt32());
+            Assert.Equal(ollama.KeepAlive, body.GetProperty("keep_alive").GetString());
+        });
+    }
+
+    [Fact]
     public async Task Logs_no_question_text()
     {
         UseStubbedModel(FoodAnswer);
@@ -686,28 +708,34 @@ public sealed partial class LiveDemoTests : IAsyncLifetime
     }
 
     /// <summary>The real analyst gateway, with Ollama's HTTP replies scripted.</summary>
-    private void UseStubbedModel(params string[] replies)
+    private ScriptedHttp UseStubbedModel(params string[] replies)
     {
         var handler = new ScriptedHttp(replies);
         _configure += b => b.Services.AddSingleton<IHttpClientFactory>(new StubHttpClientFactory(handler));
+        return handler;
     }
 
     private sealed class ScriptedHttp(string[] replies) : HttpMessageHandler
     {
         private int _next;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        /// <summary>Each request's URL and body.</summary>
+        public System.Collections.Concurrent.ConcurrentQueue<(Uri Url, string Body)> Requests { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            Requests.Enqueue((request.RequestUri!, await request.Content!.ReadAsStringAsync(ct)));
             var content = replies[Interlocked.Increment(ref _next) - 1];
             var body = JsonSerializer.Serialize(new
             {
-                choices = new[] { new { message = new { content } } },
-                usage = new { prompt_tokens = 100, completion_tokens = 10 },
+                message = new { role = "assistant", content }, // Ollama's own /api/chat answer
+                prompt_eval_count = 100,
+                eval_count = 10,
             });
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            });
+            };
         }
     }
 

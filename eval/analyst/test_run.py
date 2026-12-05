@@ -1,11 +1,12 @@
 """The analyst eval driver: runner command, scoring of runner output, report and diff."""
 
+import io
 import unittest
 
 from . import fixture
 from .cases import Case
 from .db import open_analyst
-from .run import check, diff, judge_flips, previous_results, report, runner_command, score_outputs
+from .run import check, diff, judge_flips, previous_results, report, runner_command, score_outputs, utf8_output
 
 TOTAL = "SELECT round(sum(total_php), 2) FROM v_receipts"
 
@@ -19,6 +20,19 @@ def output(case_id, sql, latency=1000, attempts=1, model="local:qwen3-vl:8b-inst
     return {"id": case_id, "sql": sql, "refused": False, "failed": False, "attempt_count": attempts, "model": model,
             "latency_ms": latency, "cost_usd": 0,
             "attempts": [{"sql": sql, "verdict": "executed", "reason": None}] if sql else []}
+
+
+class Utf8OutputTests(unittest.TestCase):
+    def test_peso_sign_survives_a_cp1252_stream(self):
+        # Windows redirects print() to a file in cp1252, which has no ₱: the report crashed after the run.
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding="cp1252")
+
+        utf8_output(stream)
+        print("₱41.64", file=stream)
+        stream.flush()
+
+        self.assertEqual("₱41.64".encode("utf-8"), raw.getvalue().rstrip(b"\r\n"))
 
 
 class RunTests(unittest.TestCase):

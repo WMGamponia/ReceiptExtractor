@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ReceiptExtractor.Api.Analyst;
 using ReceiptExtractor.Api.Extraction;
+using ReceiptExtractor.Api.LiveDemo;
 
 namespace ReceiptExtractor.Tests;
 
@@ -50,6 +51,65 @@ public sealed class AnalystServicesTests
         });
 
         Assert.Equal(("y", "http://other/v1"), (options.Local.Model, options.Local.BaseUrl));
+    }
+
+    [Fact]
+    public void Tier_on_the_photo_model_loads_it_like_the_photo_reader()
+    {
+        // Same context size and keep-alive as OllamaExtractor, or Ollama reloads the model on every switch.
+        var options = Options(new() { ["Ollama:ContextLength"] = "6000", ["Ollama:KeepAlive"] = "7m" });
+
+        Assert.Equal((6000, "7m"), (options.Local.ContextLength, options.Local.KeepAlive));
+        Assert.Equal((null, null), (options.LocalLarge.ContextLength, options.LocalLarge.KeepAlive));
+        Assert.Equal((null, null), (options.Judge.ContextLength, options.Judge.KeepAlive));
+    }
+
+    [Fact]
+    public void Defaults_match_the_photo_reader()
+    {
+        var options = Options(new());
+        var ollama = new OllamaOptions();
+
+        Assert.Equal((ollama.ContextLength, ollama.KeepAlive), (options.Local.ContextLength, options.Local.KeepAlive));
+    }
+
+    [Fact]
+    public void Live_demo_analyst_loads_the_photo_model_like_the_photo_reader()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Ollama:ContextLength"] = "6000", ["Ollama:KeepAlive"] = "7m",
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddOllamaExtractor(config);
+        services.AddLiveAnalyst(config);
+        using var provider = services.BuildServiceProvider();
+
+        var local = provider.GetRequiredService<IOptions<AnalystOptions>>().Value.Local;
+
+        Assert.Equal((6000, "7m"), (local.ContextLength, local.KeepAlive));
+    }
+
+    [Fact]
+    public void Tier_on_another_model_or_a_cloud_keeps_ollama_defaults()
+    {
+        var other = Options(new() { ["Analyst:Local:Model"] = "y" });
+        Assert.Equal((null, null), (other.Local.ContextLength, other.Local.KeepAlive));
+
+        var cloud = Options(new()
+        {
+            ["Analyst:Local:Provider"] = "cloudco", ["Analyst:Local:BaseUrl"] = "https://cloud.example/v1",
+        });
+        Assert.Equal((null, null), (cloud.Local.ContextLength, cloud.Local.KeepAlive));
+    }
+
+    [Fact]
+    public void Explicit_tier_context_length_wins()
+    {
+        var options = Options(new() { ["Analyst:Local:ContextLength"] = "16384", ["Analyst:Local:KeepAlive"] = "1h" });
+
+        Assert.Equal((16384, "1h"), (options.Local.ContextLength, options.Local.KeepAlive));
     }
 
     [Fact]

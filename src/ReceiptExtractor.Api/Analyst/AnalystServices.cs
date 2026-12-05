@@ -42,10 +42,20 @@ public static class AnalystServices
         return services;
     }
 
-    /// <summary>The local tiers run on Ollama: its model and URL, unless "Analyst" sets their own (app and live demo).</summary>
+    /// <summary>
+    /// The local tiers run on Ollama: its model and URL, unless "Analyst" sets their own (app and live demo). A local
+    /// tier on the photo model also loads it the way the photo reader does (Ollama:ContextLength and KeepAlive):
+    /// loaded at another context size, the model is reloaded on every switch between photos and questions.
+    /// </summary>
     internal static void UseOllamaForLocal(AnalystOptions o, OllamaOptions ollama)
     {
         if (string.IsNullOrWhiteSpace(o.Local.Model)) o.Local.Model = ollama.Model;
+        foreach (var tier in new[] { o.Local, o.LocalLarge, o.Judge })
+        {
+            if (!tier.IsOllama || tier.Model != ollama.Model) continue;
+            tier.ContextLength ??= ollama.ContextLength;
+            if (string.IsNullOrWhiteSpace(tier.KeepAlive)) tier.KeepAlive = ollama.KeepAlive;
+        }
         var ollamaV1 = ollama.BaseUrl.TrimEnd('/') + "/v1";
         if (string.IsNullOrWhiteSpace(o.Local.BaseUrl)) o.Local.BaseUrl = ollamaV1;
         if (string.IsNullOrWhiteSpace(o.LocalLarge.BaseUrl)) o.LocalLarge.BaseUrl = ollamaV1;
