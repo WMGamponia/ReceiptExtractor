@@ -16,7 +16,9 @@ public class AnswerReceiptsCoverageTests
     private static Dictionary<string, AnswerReceipts?> Lists(string model)
     {
         using var json = JsonDocument.Parse(File.ReadAllText(RepoFile($"eval/analyst/outputs/{model}.json")));
-        using var connection = AnalystConnection.Open(RepoFile("eval/analyst/fixture.db"));
+        var fixture = RepoFile("eval/analyst/fixture.db");
+        Assert.True(File.Exists(fixture), "eval/analyst/fixture.db is missing: run python -m eval.analyst.fixture first.");
+        using var connection = AnalystConnection.Open(fixture);
         var options = new AnalystOptions();
         var lists = new Dictionary<string, AnswerReceipts?>();
         foreach (var c in json.RootElement.GetProperty("cases").EnumerateArray())

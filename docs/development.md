@@ -47,6 +47,7 @@ Open `ReceiptExtractor.sln` in Visual Studio and run the **http** profile, or:
 
 ```bash
 dotnet run --project src/ReceiptExtractor.Api     # http://localhost:5036
+python -m eval.analyst.fixture                    # once: the analyst eval's fixture.db, which the tests read
 dotnet test                                       # unit tests
 ```
 
