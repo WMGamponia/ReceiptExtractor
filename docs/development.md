@@ -239,7 +239,7 @@ $env:ANALYST_OLLAMA=1; dotnet test --filter Local_8b_answers_with_json; Remove-I
 
 | Job | What it checks |
 |---|---|
-| API tests | `dotnet test` (parsing, VAT math, periods, CSV, seed data, and that the app's prompt matches the eval's) |
+| API tests | `dotnet test` (parsing, VAT math, periods, CSV, seed data, answer receipts on the eval fixture, and that the app's prompt matches the eval's) |
 | Web app | `npm run lint`, `npm test`, `npm run build`, `npm run build:demo` |
 | Extraction eval | Scores the committed `eval/model_outputs/` (no GPU, no Ollama). **Fails** if core accuracy drops under 85%, or if the prompt, model or dataset changed without re-running the eval. The results table is on the run's summary page |
 | Docker | `docker build` |
