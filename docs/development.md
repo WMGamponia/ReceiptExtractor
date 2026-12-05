@@ -204,6 +204,21 @@ answers it could judge):
 | 14B alone (`large`) | 46/48 | 29/31 | 34/35 | 27 s | 14B 48 |
 | Routed (`routed`) | 48/48 | 31/31 | 37/37 | 2.4 s | 8B 47, 14B 1 |
 
+Re-run 2026-12-05, after Ollama tiers moved to Ollama's own `/api/chat` with the photo reader's context size (8192
+instead of Ollama's default 4096, so photos and questions stop reloading the 8B):
+
+| Run | Passed | Held out | Faithful | Average latency | Answered by |
+|-----|--------|----------|----------|-----------------|-------------|
+| 8B alone (`local`) | 47/48 | 30/31 | 34/35 | 1.9 s | 8B 48 |
+| 14B alone (`large`) | 46/48 | 29/31 | 34/35 | 26 s | 14B 48 |
+| Routed (`routed`) | 47/48 | 30/31 | 35/36 | 2.1 s | 8B 47, 14B 1 |
+
+The new failure is `bills-total` (held out): at 8192 the 8B refuses "How much do I spend on bills?" as an item
+question. It did so in all four full runs at 8192 and in none of two at 4096. Two of the earlier 8192 runs did answer
+it: which way it goes depends on what Ollama already has cached when the run starts. The 14B is unchanged (same
+results through `/api/chat`). The new judge "fail" on `base-table` is the judge's mistake: both amounts it questions
+are rows 1 and 6 of the data.
+
 The 14B refused `seven-eleven-words` and got `this-vs-last-month` wrong (the judge failed that answer too). How we
 got here, since it bears on how far to trust these numbers:
 
