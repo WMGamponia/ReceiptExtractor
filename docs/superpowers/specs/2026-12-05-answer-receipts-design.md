@@ -107,9 +107,20 @@ running an older build omits it.
 - summary: "The 6 receipts behind this answer · ₱746.75" ("The receipt behind this answer" for 1). When the measure
   isn't `total_php`, its label goes before the sum: "VAT", "VATable sales", "VAT-exempt sales", "Discount", "Service
   charge";
-- rows: date, merchant, category, total; each row is a link to `/receipts/:id`;
-- when capped: "and 419 more" under the list; when `order` isn't `newest`: a muted line "Largest first" /
-  "Smallest first".
+- rows: date, merchant, category, the measure's value; each row is a link to `/receipts/:id`;
+- **25 rows at a time**, then a "Show 25 more" button until all received rows (at most 200) are shown; no numbered
+  pages. Opening and closing the list keeps how many are shown;
+- **sort toggle "Date · Amount"** on the list header, only when the whole list was received (`items.length == count`).
+  It starts at the server's order (`newest` → Date, newest first; `largest`/`smallest` → Amount in that direction);
+  clicking the active one flips its direction. Sorting is in the browser over the received items and resets the list
+  to its first 25. Amount sorts by the measure's value (receipts without one last);
+- when capped: no toggle, the server's order, and "and 419 more" under the list (the summary's count and sum are
+  over all of them); when `order` isn't `newest`, a muted line "Largest first" / "Smallest first".
+
+Paging and sorting are browser-only on purpose (decided 2026-12-05): no server or prompt change, and the app, the live
+demo and the demo site all get them. Rejected: server paging (any receipt reachable, any sort correct), because it
+needs a new request on both endpoints with its own limits and a copy in demoApi, for receipts past the newest 200 that
+nobody checks row by row; their count and sum are the check.
 
 Demo site: `analystAnswers.ts` gives its four examples the same `receipts` field, computed from the demo's confirmed
 receipts with the same rules (count includes
@@ -135,7 +146,8 @@ C#:
   these get none: `top5-merchants`, `top-category-year`, `top3-categories`, `food-oct-vs-sep`, `grab-vs-angkas`. (Re-running the eval changes these files; the floor absorbs small changes.)
 - `AnalystEndpointsTests` / `LiveDemoTests`: the field is serialized (camelCase) on both endpoints.
 
-Web (vitest): the Ask page renders the summary, links and "and N more"; `analystAnswers` examples' lists add up to
+Web (vitest): the Ask page renders the summary, links and "and N more"; shows 25 rows then 25 more per click; the
+toggle appears only for a complete list, starts at the server's order, flips direction and resets to 25; `analystAnswers` examples' lists add up to
 their answers (count and total), and "top 5 merchants" has none.
 
 ## Docs
