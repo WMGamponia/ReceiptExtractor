@@ -97,11 +97,23 @@ public sealed class LiveDemoTests : IAsyncLifetime
     [InlineData("/api/receipts")]
     [InlineData("/api/receipts/export.csv")]
     [InlineData("/api/summary")]
+    [InlineData("/api/analyst/usage")]
     public async Task Nothing_else_is_there(string path)
     {
         await Start();
 
         Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(path)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Analyst_ask_is_not_there()
+    {
+        await Start();
+
+        var response = await _http.PostAsync("/api/analyst/ask",
+            new StringContent("{\"question\":\"How much did I spend?\"}", System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Theory]

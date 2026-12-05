@@ -67,6 +67,7 @@ builder.Services.AddOllamaExtractor(builder.Configuration);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddAnalyst(builder.Configuration, dataRoot); // AI analyst: model gateway + call log (analyst.db)
+builder.Services.AddSingleton(new ReceiptsDatabase(connection.DataSource)); // the analyst opens it read-only
 builder.Services.AddSingleton<ExtractionQueue>();
 builder.Services.AddHostedService<ExtractionWorker>();
 
@@ -95,6 +96,7 @@ app.UseStaticFiles();
 
 app.MapReceiptEndpoints();
 app.MapSummaryEndpoints();
+app.MapAnalystEndpoints();
 
 app.MapFallback("/api/{**path}", () => Results.NotFound()); // unknown API routes: 404, not the web page
 app.MapFallbackToFile("index.html");                         // everything else: the React app handles routing
