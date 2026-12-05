@@ -542,9 +542,9 @@ public sealed class AnalystServiceTests : IDisposable
         var gateway = new ScriptedGateway(Sql(JollibeeOct), Answer("₱0.00"));
 
         await FileFree(gateway, time).AskAsync(Question, () => AnalystConnection.FromReceipts([]),
-            CancellationToken.None, today: new DateOnly(2026, 11, 30));
+            CancellationToken.None, today: new DateOnly(2026, 11, 15));
 
-        Assert.Contains("\"today\":\"2026-11-30\"", gateway.Requests[0].Messages[1].Content.Replace(" ", ""));
+        Assert.Contains("\"today\":\"2026-11-15\"", gateway.Requests[0].Messages[1].Content.Replace(" ", ""));
     }
 
     [Fact]

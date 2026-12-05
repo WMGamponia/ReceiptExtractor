@@ -267,7 +267,7 @@ src/ReceiptExtractor.Api/
   Hosting/       desktop mode: data folder next to the exe, opens the browser, checks Ollama
   Seeding/       demo data for an empty database (Docker): labeled receipts + made-up ones
   Export/        CSV export (Excel-friendly: UTF-8 BOM, formula-safe text)
-  LiveDemo/      live demo mode: extract-only, no database or storage, limits; photos (`/api/extract`) and questions (`/api/ask`, `LiveAnalyst.cs`) (scripts/live-demo.ps1)
+  LiveDemo/      live demo mode: no database or storage, limits; photos (`/api/extract`) and questions (`/api/ask`, `LiveAnalyst.cs`) (scripts/live-demo.ps1)
   Analyst/       AI analyst: read-only connection + views (views.sql), SQL guard, merchant grouping,
                  model gateway + call log (analyst.db), question → answer loop with 8B → 14B routing
                  (AnalystService), SQL and answer caches (AnalystCache), eval runner mode and its

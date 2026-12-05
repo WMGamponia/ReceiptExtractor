@@ -58,6 +58,7 @@ public sealed class ReadGate(IOptions<LiveDemoOptions> options)
 
         return new(new Turn(this), null);
     }
+
     private void Release()
     {
         Interlocked.Decrement(ref _inLine);
