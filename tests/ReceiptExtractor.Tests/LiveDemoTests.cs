@@ -1,15 +1,19 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using ReceiptExtractor.Api.Analyst;
 using ReceiptExtractor.Api.Data;
 using ReceiptExtractor.Api.Endpoints;
 using ReceiptExtractor.Api.Extraction;
 using ReceiptExtractor.Api.LiveDemo;
 using ReceiptExtractor.Api.Validation;
+using static ReceiptExtractor.Tests.ScriptedGateway;
 
 namespace ReceiptExtractor.Tests;
 
@@ -23,6 +27,15 @@ public sealed class LiveDemoTests : IAsyncLifetime
     private readonly FakeExtractor _extractor = new();
     private WebApplication? _app;
     private HttpClient _http = null!;
+
+    /// <summary>The analyst's model for questions (none: the real gateway, which has no Ollama to reach in tests).</summary>
+    private ILlmGateway? _gateway;
+
+    /// <summary>More test services, e.g. a stubbed "analyst" HttpClient or a capturing logger.</summary>
+    private Action<WebApplicationBuilder>? _configure;
+
+    private const string FoodSql = "SELECT round(sum(total_php),2) AS total FROM v_receipts WHERE category = 'Food'";
+    private const string Question = "How much did I spend on food?";
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -39,6 +52,9 @@ public sealed class LiveDemoTests : IAsyncLifetime
         {
             b.WebHost.UseTestServer();
             b.Services.AddSingleton<IReceiptExtractor>(_extractor);
+            if (_gateway is not null)
+                b.Services.AddSingleton(_gateway);
+            _configure?.Invoke(b);
         });
         await _app.StartAsync();
 
@@ -63,6 +79,34 @@ public sealed class LiveDemoTests : IAsyncLifetime
         request.Headers.Add("Origin", DemoSite);
         return _http.SendAsync(request);
     }
+
+    private Task<HttpResponseMessage> Ask(string question = Question, object[]? receipts = null,
+        string visitor = "203.0.113.7", DateOnly? today = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/ask")
+        {
+            Content = JsonContent.Create(new { question, today, receipts = receipts ?? FoodReceipts }),
+        };
+        request.Headers.Add("X-Forwarded-For", visitor);
+        request.Headers.Add("Origin", DemoSite);
+        return _http.SendAsync(request);
+    }
+
+    /// <summary>A receipt as the demo site posts it (the JSON names of <see cref="LiveAskReceipt"/>).</summary>
+    private static object Posted(string id, string status = "Confirmed", string? merchant = "Bayanihan Bakery",
+        decimal? total = 120.50m, string? category = "Food", string? date = "2026-12-01") =>
+        new { id, status, merchant, date, total, vatAmount = (decimal?)null, vatableSales = (decimal?)null,
+              vatExemptSales = (decimal?)null, discount = (decimal?)null, serviceCharge = (decimal?)null, category };
+
+    private static readonly object[] FoodReceipts =
+    [
+        Posted("a1", merchant: "Bayanihan Bakery", total: 120.50m),
+        Posted("a2", merchant: "Kalye Grill", total: 79.50m),
+        Posted("a3", status: "NeedsReview", merchant: null, total: null, category: null, date: null),
+    ];
+
+    /// <summary>The model's replies for one answered question over <see cref="FoodReceipts"/>.</summary>
+    private static string[] FoodAnswer => [Sql(FoodSql, "Total spent on food."), Answer("You spent ₱200.00 on food.")];
 
     private static async Task<string?> Detail(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString();
@@ -90,6 +134,26 @@ public sealed class LiveDemoTests : IAsyncLifetime
 
         Assert.Equal("qwen3-vl:8b-instruct", status.GetProperty("model").GetString());
         Assert.Equal(20, status.GetProperty("perVisitorPerHour").GetInt32());
+    }
+
+    [Fact]
+    public async Task Says_the_question_limit()
+    {
+        await Start();
+
+        var status = await _http.GetFromJsonAsync<JsonElement>("/api/live");
+
+        Assert.Equal(10, status.GetProperty("questionsPerVisitorPerHour").GetInt32());
+    }
+
+    [Fact]
+    public async Task Says_no_question_limit_when_it_is_off()
+    {
+        await Start("--LiveDemo:QuestionsPerVisitorPerHour=0");
+
+        var status = await _http.GetFromJsonAsync<JsonElement>("/api/live");
+
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("questionsPerVisitorPerHour").ValueKind);
     }
 
     [Theory]
@@ -323,7 +387,7 @@ public sealed class LiveDemoTests : IAsyncLifetime
         var status = await _http.GetAsync("/api/live");
 
         Assert.Null(_app!.Services.GetService<AppDbContext>());
-        Assert.Null(_app.Services.GetService<ReceiptExtractor.Api.Analyst.LlmGateway>()); // analyst.db would be a file
+        Assert.Null(_app.Services.GetService<LlmCallLog>()); // analyst.db would be a file
         Assert.Empty(Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories));
         Assert.True(status.Headers.CacheControl!.NoStore);
     }
@@ -390,6 +454,282 @@ public sealed class LiveDemoTests : IAsyncLifetime
         await Start("--LiveDemo:StopAfter=00:00:00.2");
 
         await WaitFor(() => _app!.Lifetime.ApplicationStopping.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task Answers_a_question_over_the_posted_receipts()
+    {
+        var gateway = new ScriptedGateway(FoodAnswer);
+        _gateway = gateway;
+        await Start();
+        var today = Manila.Today(TimeProvider.System).AddDays(-1); // a visitor west of Manila, still on yesterday
+
+        var response = await Ask(today: today);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(DemoSite, response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains("₱200.00", answer.GetProperty("answer").GetString());
+        Assert.Equal(FoodSql, answer.GetProperty("sql").GetString());
+        Assert.Equal(1, answer.GetProperty("unconfirmedCount").GetInt32());
+        Assert.Equal(["local"], gateway.Requests.Select(r => r.Tier).Distinct()); // the 8B alone
+        Assert.Contains($"\"today\":\"{today:yyyy-MM-dd}\"", gateway.Requests[0].Messages[1].Content.Replace(" ", ""));
+    }
+
+    public static TheoryData<string, object[], string, string> BadQuestions => new()
+    {
+        { Question, [Posted("a1", total: 0)], "receipts", "Total is required and must be more than zero." },
+        { Question, [Posted("a1", status: "Deleted")], "receipts", LiveAsk.BadStatus },
+        { Question, [Posted("a1", merchant: new string('m', 201))], "receipts", LiveAsk.LongMerchant },
+        { Question, Enumerable.Range(0, 501).Select(i => Posted($"r{i}")).ToArray(), "receipts", "At most 500 receipts at a time." },
+        { new string('?', 501), [], "question", "Ask a question of up to 500 characters." },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadQuestions))]
+    public async Task Rejects_receipts_the_app_would_reject(string question, object[] receipts, string field, string message)
+    {
+        var gateway = new ScriptedGateway(FoodAnswer);
+        _gateway = gateway;
+        await Start();
+
+        var response = await Ask(question, receipts);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(message, problem.GetProperty("errors").GetProperty(field)[0].GetString());
+        Assert.Empty(gateway.Requests);
+    }
+
+    [Fact]
+    public async Task Questions_have_their_own_hourly_limit()
+    {
+        _gateway = new ScriptedGateway([.. FoodAnswer, .. FoodAnswer]);
+        await Start("--LiveDemo:QuestionsPerVisitorPerHour=1");
+
+        Assert.Equal(HttpStatusCode.OK, (await Ask(visitor: "203.0.113.7")).StatusCode);
+        var second = await Ask(visitor: "203.0.113.7");
+        var photo = await Send(visitor: "203.0.113.7");
+        var someoneElse = await Ask(visitor: "198.51.100.9");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Equal(LiveDemoEndpoints.QuestionLimit(1), await Detail(second));
+        Assert.Equal("You've reached the demo's limit of 1 questions an hour; try again later.", LiveDemoEndpoints.QuestionLimit(1));
+        Assert.Equal(DemoSite, second.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.Equal(HttpStatusCode.OK, photo.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, someoneElse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Photo_limit_keeps_its_own_message()
+    {
+        _gateway = new ScriptedGateway(FoodAnswer);
+        await Start("--LiveDemo:PerVisitorPerHour=1");
+
+        Assert.Equal(HttpStatusCode.OK, (await Send()).StatusCode);
+        var second = await Send();
+        var question = await Ask();
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Equal(LiveDemoEndpoints.OverLimit(1), await Detail(second));
+        Assert.Equal(HttpStatusCode.OK, question.StatusCode); // questions are counted apart
+    }
+
+    [Fact]
+    public async Task Stops_answering_when_the_question_budget_is_used()
+    {
+        _gateway = new ScriptedGateway([.. FoodAnswer, .. FoodAnswer]);
+        await Start("--LiveDemo:QuestionBudget=1");
+
+        Assert.Equal(HttpStatusCode.OK, (await Ask()).StatusCode);
+        var second = await Ask(visitor: "198.51.100.9");
+        var photo = await Send(visitor: "198.51.100.9");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Equal(LiveDemoEndpoints.QuestionBudgetUsed, await Detail(second));
+        Assert.Equal("The live demo has answered all it will for now; the example questions still work.",
+            LiveDemoEndpoints.QuestionBudgetUsed);
+        Assert.Equal(HttpStatusCode.OK, photo.StatusCode); // photos have their own budget
+    }
+
+    [Fact]
+    public async Task Waits_for_a_photo_being_read()
+    {
+        var gateway = new ScriptedGateway(FoodAnswer);
+        _gateway = gateway;
+        await Start();
+        _extractor.Hold();
+        var gate = _app!.Services.GetRequiredService<ReadGate>();
+
+        var reading = Send(visitor: "203.0.113.1");
+        await WaitFor(() => _extractor.Images.Count == 1);
+        var asking = Ask(visitor: "203.0.113.2");
+        await WaitFor(() => gate.InLine == 2);
+        await Task.Delay(100);
+
+        Assert.False(asking.IsCompleted);
+        Assert.Empty(gateway.Requests); // the model isn't asked while the GPU reads the photo
+        _extractor.Release();
+        Assert.Equal(HttpStatusCode.OK, (await reading).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await asking).StatusCode);
+    }
+
+    [Fact]
+    public async Task Says_busy_when_the_line_is_full()
+    {
+        var gateway = new ScriptedGateway(FoodAnswer);
+        _gateway = gateway;
+        await Start("--LiveDemo:MaxWaiting=0");
+        _extractor.Hold();
+
+        var reading = Send(visitor: "203.0.113.1");
+        await WaitFor(() => _extractor.Images.Count == 1);
+        var asked = await Ask(visitor: "203.0.113.2");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, asked.StatusCode);
+        Assert.Equal(LiveDemoEndpoints.Busy, await Detail(asked));
+        Assert.Empty(gateway.Requests);
+        _extractor.Release();
+        Assert.Equal(HttpStatusCode.OK, (await reading).StatusCode);
+    }
+
+    [Fact]
+    public async Task Gives_up_on_a_slow_answer()
+    {
+        var gateway = new HeldGateway();
+        _gateway = gateway;
+        await Start("--LiveDemo:AskTimeout=00:00:01");
+
+        var response = await Ask();
+
+        Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
+        Assert.Equal("Answering took too long; try again.", await Detail(response));
+        Assert.Equal(1, gateway.Calls);
+        Assert.Equal(0, _app!.Services.GetRequiredService<ReadGate>().InLine); // the GPU is free again
+    }
+
+    [Fact]
+    public async Task Preflight_allows_json_from_the_demo_site()
+    {
+        await Start();
+        var request = new HttpRequestMessage(HttpMethod.Options, "/api/ask");
+        request.Headers.Add("Origin", DemoSite);
+        request.Headers.Add("Access-Control-Request-Method", "POST");
+        request.Headers.Add("Access-Control-Request-Headers", "content-type");
+
+        var response = await _http.SendAsync(request);
+
+        Assert.Equal(DemoSite, response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.Contains("content-type", response.Headers.GetValues("Access-Control-Allow-Headers").Single(),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_question_keeps_nothing()
+    {
+        UseStubbedModel(FoodAnswer);
+        await Start();
+        var temp = Environment.GetEnvironmentVariable("ASPNETCORE_TEMP") is { Length: > 0 } dir ? dir : Path.GetTempPath();
+        string[] TempFiles() =>
+        [
+            .. Directory.GetFiles(temp, "ASPNETCORE_*.tmp"), .. Directory.GetFiles(temp, "*.db"),
+            .. Directory.GetFiles(temp, "etilqs_*"), // SQLite's own temp files
+        ];
+        var before = TempFiles();
+
+        var response = await Ask();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("₱200.00", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("answer").GetString());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories));
+        Assert.Empty(TempFiles().Except(before));
+        Assert.Null(_app!.Services.GetService<ReceiptsDatabase>());
+        Assert.Null(_app.Services.GetService<AppDbContext>());
+        Assert.Null(_app.Services.GetService<LlmCallLog>());
+        Assert.Null(_app.Services.GetService<AnalystCache>());
+        Assert.IsType<LlmGateway>(_app.Services.GetRequiredService<ILlmGateway>()); // the real one, stubbed only at HTTP
+    }
+
+    [Fact]
+    public async Task Logs_no_question_text()
+    {
+        UseStubbedModel(FoodAnswer);
+        var logs = new CapturingLogs();
+        _configure += b => b.Logging.AddProvider(logs);
+        await Start();
+
+        (await Ask(question: "How much did I spend at Kalye Grill on food?")).EnsureSuccessStatusCode();
+
+        var line = Assert.Single(logs.Entries, e => e.Message.StartsWith("Answered a question"));
+        Assert.Matches("^[0-9A-F]{6}$", line.Values["Visitor"]?.ToString());
+        Assert.Equal(3, line.Values["Count"]);
+        Assert.Contains("over 3 receipts", line.Message);
+        Assert.DoesNotContain(logs.Entries, e => e.Message.Contains("Kalye", StringComparison.OrdinalIgnoreCase)
+            || e.Message.Contains("Bayanihan", StringComparison.OrdinalIgnoreCase)
+            || e.Message.Contains("spend", StringComparison.OrdinalIgnoreCase)
+            || e.Message.Contains("SELECT", StringComparison.OrdinalIgnoreCase)
+            || e.Message.Contains("₱", StringComparison.Ordinal)
+            || e.Message.Contains("203.0.113.7", StringComparison.Ordinal));
+    }
+
+    /// <summary>The real analyst gateway, with Ollama's HTTP replies scripted.</summary>
+    private void UseStubbedModel(params string[] replies)
+    {
+        var handler = new ScriptedHttp(replies);
+        _configure += b => b.Services.AddSingleton<IHttpClientFactory>(new StubHttpClientFactory(handler));
+    }
+
+    private sealed class ScriptedHttp(string[] replies) : HttpMessageHandler
+    {
+        private int _next;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var content = replies[Interlocked.Increment(ref _next) - 1];
+            var body = JsonSerializer.Serialize(new
+            {
+                choices = new[] { new { message = new { content } } },
+                usage = new { prompt_tokens = 100, completion_tokens = 10 },
+            });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    private sealed record LogEntry(string Message, IReadOnlyDictionary<string, object?> Values);
+
+    /// <summary>Every log line the app writes, with its structured values.</summary>
+    private sealed class CapturingLogs : ILoggerProvider
+    {
+        private readonly List<LogEntry> _entries = [];
+
+        public IReadOnlyList<LogEntry> Entries
+        {
+            get { lock (_entries) return [.. _entries]; }
+        }
+
+        public ILogger CreateLogger(string categoryName) => new Logger(this);
+
+        public void Dispose() { }
+
+        private sealed class Logger(CapturingLogs owner) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                var values = state is IEnumerable<KeyValuePair<string, object?>> pairs
+                    ? pairs.ToDictionary(p => p.Key, p => p.Value)
+                    : new Dictionary<string, object?>();
+                lock (owner._entries)
+                    owner._entries.Add(new LogEntry(formatter(state, exception) + " " + exception, values));
+            }
+        }
     }
 
     /// <summary>A photo of <c>length</c> bytes, sent in chunks, counting how many the service took.</summary>

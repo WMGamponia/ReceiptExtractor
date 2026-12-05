@@ -3,14 +3,15 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using ReceiptExtractor.Api.Analyst;
 using ReceiptExtractor.Api.Endpoints;
 using ReceiptExtractor.Api.Extraction;
 using ReceiptExtractor.Api.Validation;
 
 namespace ReceiptExtractor.Api.LiveDemo;
 
-/// <summary>GET /api/live: the demo site's "is the author's PC on?" check.</summary>
-public sealed record LiveStatus(string Model, int? PerVisitorPerHour);
+/// <summary>GET /api/live: the demo site's "is the author's PC on?" check. Null limits are off.</summary>
+public sealed record LiveStatus(string Model, int? PerVisitorPerHour, int? QuestionsPerVisitorPerHour);
 
 /// <summary>
 /// POST /api/extract: what the model read. Checks and flags are worked out in the browser (demoApi).
@@ -22,6 +23,11 @@ public sealed record LiveReading(ReceiptFields Fields, string? Category, double 
 public static class LiveDemoEndpoints
 {
     public const string VisitorPolicy = "visitor";
+    public const string QuestionPolicy = "question";
+    public const string AskPath = "/api/ask";
+
+    /// <summary>The largest question taken in: 500 receipts as JSON fit with room to spare.</summary>
+    public const long MaxAskBody = 256 * 1024;
 
     /// <summary>The largest request taken in: a photo at the upload limit plus the form around it.</summary>
     public const long MaxBody = UploadRules.MaxBytes + 64 * 1024;
@@ -31,8 +37,14 @@ public static class LiveDemoEndpoints
     public const string TooSlow = "Reading took too long; try again.";
     public const string CouldntRead = "The model couldn't read this photo; try another.";
 
+    public const string QuestionBudgetUsed = "The live demo has answered all it will for now; the example questions still work.";
+    public const string AnswerTooSlow = "Answering took too long; try again.";
+
     public static string OverLimit(int perHour) =>
         $"You've reached the demo's limit of {perHour} receipts an hour; try again later.";
+
+    public static string QuestionLimit(int perHour) =>
+        $"You've reached the demo's limit of {perHour} questions an hour; try again later.";
 
     // Visitors show up in the log as a short code, not their address. The salt is new every run.
     private static readonly byte[] Salt = RandomNumberGenerator.GetBytes(16);
@@ -40,7 +52,7 @@ public static class LiveDemoEndpoints
     public static IEndpointRouteBuilder MapLiveDemoEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/live", (IOptions<OllamaOptions> ollama, IOptions<LiveDemoOptions> live) =>
-            new LiveStatus(ollama.Value.Model, live.Value.PerVisitorPerHour > 0 ? live.Value.PerVisitorPerHour : null));
+            new LiveStatus(ollama.Value.Model, OnOrNull(live.Value.PerVisitorPerHour), OnOrNull(live.Value.QuestionsPerVisitorPerHour)));
 
         app.MapPost("/api/extract", Extract)
             .DisableAntiforgery() // no cookies to protect; CORS decides which site may read the answer
@@ -49,7 +61,64 @@ public static class LiveDemoEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(MaxBody))
             .WithFormOptions(memoryBufferThreshold: (int)MaxBody, multipartBodyLengthLimit: MaxBody);
 
+        // JSON is read from the request stream, never spooled to a temp file (only forms are).
+        app.MapPost(AskPath, Ask)
+            .RequireRateLimiting(QuestionPolicy)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxAskBody));
+
         return app;
+    }
+
+    private static int? OnOrNull(int perHour) => perHour > 0 ? perHour : null;
+
+    /// <summary>
+    /// POST /api/ask: the real analyst (the 8B), over only the receipts in the request, held in memory for this
+    /// question. Waits in the photo line for the GPU. Logs counts, never the question, SQL, merchants or answer.
+    /// </summary>
+    private static async Task<IResult> Ask(
+        LiveAskRequest request,
+        AnalystService analyst,
+        ReadGate gate,
+        IOptions<LiveDemoOptions> options,
+        TimeProvider time,
+        ILoggerFactory logs,
+        HttpContext http,
+        CancellationToken ct)
+    {
+        var (input, errors) = request.Check(Manila.Today(time));
+        if (input is null)
+            return Results.ValidationProblem(errors);
+
+        var (turn, refused) = await gate.WaitTurnAsync(ReadGate.Work.Question, ct);
+        if (refused is ReadGate.Refusal.Busy)
+            return Results.Problem(Busy, statusCode: StatusCodes.Status503ServiceUnavailable);
+        if (refused is ReadGate.Refusal.BudgetUsed)
+            return Results.Problem(QuestionBudgetUsed, statusCode: StatusCodes.Status429TooManyRequests);
+
+        using var _ = turn;
+        var log = logs.CreateLogger("LiveDemo");
+        var visitor = Visitor(http);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(options.Value.AskTimeout);
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            var answer = await analyst.AskAsync(input.Question, () => AnalystConnection.FromReceipts(input.Receipts),
+                timeout.Token, input.Today);
+            log.LogInformation("Answered a question for visitor {Visitor} over {Count} receipts in {Seconds}s ({Attempts} attempts, refused {Refused}, failed {Failed}); {Left} of {Budget} questions left",
+                visitor, input.Receipts.Count, Math.Round(stopwatch.Elapsed.TotalSeconds, 2), answer.Attempts,
+                answer.Refused, answer.Failed, gate.Left(ReadGate.Work.Question), options.Value.QuestionBudget);
+            return Results.Ok(AskResponse.From(answer));
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            log.LogWarning("Gave up on a question for visitor {Visitor} after {Seconds}s", visitor, Math.Round(stopwatch.Elapsed.TotalSeconds));
+            return Results.Problem(AnswerTooSlow, statusCode: StatusCodes.Status504GatewayTimeout);
+        }
+        catch (OperationCanceledException)
+        {
+            return Results.Empty; // the visitor went away; nobody is waiting for the answer
+        }
     }
 
     private static async Task<IResult> Extract(

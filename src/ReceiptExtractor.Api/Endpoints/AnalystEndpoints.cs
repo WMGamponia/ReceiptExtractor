@@ -15,12 +15,25 @@ public sealed record AskRequest(string? Question);
 public sealed record AskResponse(string Answer, string? Sql, string? Interpretation, IReadOnlyList<string> Columns,
     IReadOnlyList<string[]> Rows, bool Truncated, int Attempts, string? Model, bool SqlCached, bool AnswerCached,
     int LatencyMs, decimal CostUsd, int UnconfirmedCount, int UndatedCount, IReadOnlyList<string> Routing, bool Refused,
-    bool Failed);
+    bool Failed)
+{
+    /// <summary>The page's view of an answer (also the live demo's POST /api/ask).</summary>
+    public static AskResponse From(AnalystAnswer answer)
+    {
+        var rows = answer.Rows
+            .Select(row => answer.Columns.Select((column, i) => AnswerChecks.Format(column, row[i])).ToArray())
+            .ToList();
+        return new AskResponse(answer.Answer, answer.Sql, answer.Interpretation, answer.Columns, rows,
+            answer.Truncated, answer.Attempts, answer.Model, answer.SqlCached, answer.AnswerCached, answer.LatencyMs,
+            answer.CostUsd, answer.UnconfirmedCount, answer.UndatedCount, answer.Routing, answer.Refused,
+            answer.Failed);
+    }
+}
 
 /// <summary>The AI analyst's endpoints (spec sections 3, 4 and 6). Main app only, never the live demo.</summary>
 public static class AnalystEndpoints
 {
-    private const string TooLong = "Ask a question of up to 500 characters.";
+    public const string TooLong = "Ask a question of up to 500 characters.";
 
     public static IEndpointRouteBuilder MapAnalystEndpoints(this IEndpointRouteBuilder app)
     {
@@ -50,13 +63,7 @@ public static class AnalystEndpoints
             return TypedResults.Empty; // the page went away; nobody is waiting for the answer
         }
 
-        var rows = answer.Rows
-            .Select(row => answer.Columns.Select((column, i) => AnswerChecks.Format(column, row[i])).ToArray())
-            .ToList();
-        return TypedResults.Ok(new AskResponse(answer.Answer, answer.Sql, answer.Interpretation, answer.Columns, rows,
-            answer.Truncated, answer.Attempts, answer.Model, answer.SqlCached, answer.AnswerCached, answer.LatencyMs,
-            answer.CostUsd, answer.UnconfirmedCount, answer.UndatedCount, answer.Routing, answer.Refused,
-            answer.Failed));
+        return TypedResults.Ok(AskResponse.From(answer));
     }
 
     /// <param name="days">How many days back, today included (1-365, default 30)</param>
