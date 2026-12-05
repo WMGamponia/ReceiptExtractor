@@ -18,7 +18,7 @@ using static ReceiptExtractor.Tests.ScriptedGateway;
 namespace ReceiptExtractor.Tests;
 
 /// <summary>The live demo's service, started in memory with a fake model. See docs/superpowers/specs/2026-09-28-live-demo-design.md.</summary>
-public sealed class LiveDemoTests : IAsyncLifetime
+public sealed partial class LiveDemoTests : IAsyncLifetime
 {
     private const string DemoSite = "https://receipt-tracker-demo.pages.dev";
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];

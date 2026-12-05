@@ -30,4 +30,14 @@ public sealed class LiveDemoOptions
 
     /// <summary>The service shuts itself down after this long.</summary>
     public TimeSpan StopAfter { get; set; } = TimeSpan.FromHours(3);
+
+    /// <summary>
+    /// The service shuts itself down after this long with no photo or question arriving; 0 turns it off.
+    /// </summary>
+    public TimeSpan IdleStop { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Started by LiveDemo.exe (live-demo.ps1 -Controlled): take commands on stdin and write status lines to stdout.
+    /// </summary>
+    public bool Control { get; set; }
 }

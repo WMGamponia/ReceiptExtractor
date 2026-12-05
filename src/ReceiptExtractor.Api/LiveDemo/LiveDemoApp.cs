@@ -38,6 +38,9 @@ public static class LiveDemoApp
         builder.Services.AddOllamaExtractor(builder.Configuration);
         builder.Services.AddSingleton<ReadGate>();
         builder.Services.AddLiveAnalyst(builder.Configuration);
+        builder.Services.AddSingleton(new LiveControlIo(Console.In, Console.Out));
+        if (options.Control)
+            builder.Services.AddHostedService<LiveControl>();
 
         // Funnel hands us requests from this PC: trust its X-Forwarded-For (from loopback only, the default).
         builder.Services.Configure<ForwardedHeadersOptions>(o => o.ForwardedHeaders = ForwardedHeaders.XForwardedFor);
