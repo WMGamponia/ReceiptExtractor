@@ -27,6 +27,9 @@ public static class AnalystEndpoints
         app.MapPost("/api/analyst/ask", Ask)
             .WithTags("Analyst")
             .WithSummary("Answers a question about your confirmed receipts, with the SQL it ran and the rows it got.");
+        app.MapGet("/api/analyst/usage", Usage)
+            .WithTags("Analyst")
+            .WithSummary("Model calls, cache hits, tiers and cost per day over the last N days (Manila days).");
         return app;
     }
 
@@ -54,5 +57,15 @@ public static class AnalystEndpoints
             answer.Truncated, answer.Attempts, answer.Model, answer.SqlCached, answer.AnswerCached, answer.LatencyMs,
             answer.CostUsd, answer.UnconfirmedCount, answer.UndatedCount, answer.Routing, answer.Refused,
             answer.Failed));
+    }
+
+    /// <param name="days">How many days back, today included (1-365, default 30)</param>
+    private static Results<Ok<UsageSummary>, ValidationProblem> Usage(LlmCallLog log, TimeProvider time, int days = 30)
+    {
+        if (days is < 1 or > AnalystUsage.MaxDays)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                { ["days"] = [$"'days' must be between 1 and {AnalystUsage.MaxDays}."] });
+        var today = Manila.Today(time);
+        return TypedResults.Ok(AnalystUsage.Summarize(log.Since(AnalystUsage.Since(today, days)), today, days));
     }
 }

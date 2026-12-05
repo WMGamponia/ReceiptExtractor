@@ -166,4 +166,42 @@ public sealed class AnalystEndpointsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(TotalAnswer, (await Json(response)).GetProperty("answer").GetString());
     }
+    [Fact]
+    public async Task Usage_with_no_log_file_is_zeros()
+    {
+        Assert.False(File.Exists(AnalystDb));
+
+        var response = await _http.GetAsync("/api/analyst/usage");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await Json(response);
+        Assert.Equal(0, body.GetProperty("calls").GetInt32());
+        Assert.Equal(30, body.GetProperty("days").GetInt32());
+        Assert.Equal(30, body.GetProperty("perDay").GetArrayLength());
+    }
+    [Fact]
+    public async Task Usage_counts_logged_calls_by_Manila_day()
+    {
+        var log = _app.Services.GetRequiredService<LlmCallLog>();
+        var at = new DateTimeOffset(2026, 11, 18, 4, 0, 0, TimeSpan.Zero);
+        foreach (var task in new[] { LlmTask.Sql, LlmTask.Answer })
+            log.Record(new LlmCall(at, task, "local", "local", "m", 10, 5, 0m, 100, false, null, true, null));
+
+        var body = await Json(await _http.GetAsync("/api/analyst/usage?days=7"));
+
+        Assert.Equal(2, body.GetProperty("calls").GetInt32());
+        Assert.Equal("2026-11-18", body.GetProperty("perDay")[6].GetProperty("date").GetString());
+        Assert.Equal(2, body.GetProperty("perDay")[6].GetProperty("calls").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(366)]
+    public async Task Usage_days_out_of_range_is_a_validation_problem(int days)
+    {
+        var response = await _http.GetAsync($"/api/analyst/usage?days={days}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await Json(response)).GetProperty("errors").TryGetProperty("days", out _));
+    }
 }
