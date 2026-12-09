@@ -14,7 +14,7 @@ export default function App() {
         <NavLink to="/" className="brand">
           🧾 Receipt Tracker
         </NavLink>
-        <nav>
+        <nav aria-label="Main">
           <NavLink to="/" end>
             Spending
           </NavLink>
