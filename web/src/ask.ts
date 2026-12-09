@@ -22,6 +22,18 @@ export function analystBadge(
   return parts.join(' · ')
 }
 
+/** A result column header for people: "total_php" → "Total (₱)", "merchant" → "Merchant". Display only. */
+export function columnLabel(name: string): string {
+  const words = name.replace(/_php$/i, ' (₱)').replace(/_/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** True when every non-empty cell looks like a number or peso amount, so the column is right-aligned. */
+export function isNumericColumn(rows: string[][], column: number): boolean {
+  const cells = rows.map((r) => r[column]).filter((v) => v != null && v !== '')
+  return cells.length > 0 && cells.every((v) => /^-?₱?-?[\d,]+(\.\d+)?%?$/.test(v.trim()))
+}
+
 // --- The receipts behind an answer (docs/superpowers/specs/2026-12-05-answer-receipts-design.md) -------------------
 
 /** Rows shown at a time; "Show 25 more" adds the next page. */

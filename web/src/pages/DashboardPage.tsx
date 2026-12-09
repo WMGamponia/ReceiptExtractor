@@ -71,7 +71,7 @@ export function DashboardPage() {
                 className="button small period-export"
                 href={api.exportCsvUrl(summary.start, summary.end)}
                 download={csvFileName(summary.start, summary.end)}
-                title={`Download the ${summary.count} confirmed receipts in ${summary.label} as a spreadsheet file`}
+                title={`Download the ${receipts(summary.count, 'confirmed ')} in ${summary.label} as a spreadsheet file`}
               >
                 Export CSV
               </a>
@@ -122,7 +122,7 @@ export function DashboardPage() {
                 key={h.start}
                 className={`history-col ${h.label === summary.label ? 'history-current' : ''}`}
                 onClick={() => setDate(h.start)}
-                title={`${h.label}: ${formatPeso(h.total)} (${h.count} receipts)`}
+                title={`${h.label}: ${formatPeso(h.total)} (${receipts(h.count)})`}
               >
                 <span className="history-bar" style={{ height: `${Math.max(2, (h.total / maxHistory) * 100)}%` }} />
                 <span className="history-label">{shortPeriodLabel(h.label)}</span>
@@ -135,3 +135,5 @@ export function DashboardPage() {
     </section>
   )
 }
+
+const receipts = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'receipt' : 'receipts'}`

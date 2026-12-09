@@ -39,6 +39,7 @@
 }
 
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
 body { margin: 0; }
 h1 { font-size: 1.5rem; margin: 0 0 1rem; }
 h2 { font-size: 1.05rem; margin: 1.75rem 0 0.75rem; }
@@ -142,7 +143,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 .amount { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 
 /* Tabs */
-.tabs { display: flex; gap: 0.25rem; overflow-x: auto; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.tabs {
+  display: flex; gap: 0.25rem; overflow-x: auto; margin-bottom: 1rem; border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
 .tab { white-space: nowrap; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
 .tab-active { color: var(--accent); border-bottom-color: var(--accent); }
 .tab-count { font-size: 0.75rem; background: var(--border); border-radius: 999px; padding: 0 0.45rem; }
@@ -235,9 +240,13 @@ button:disabled { opacity: 0.6; cursor: default; }
   flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 0.35rem;
   padding: 0.25rem; border: none; background: none; min-width: 0;
 }
-.history-bar { width: 100%; max-width: 3rem; background: var(--accent-soft); border-radius: 6px 6px 0 0; }
+.history-bar {
+  width: 100%; max-width: 3rem; border-radius: 6px 6px 0 0;
+  background: color-mix(in srgb, var(--accent) 35%, var(--surface));
+}
+.history-col:hover .history-bar { background: color-mix(in srgb, var(--accent) 60%, var(--surface)); }
 .history-current .history-bar { background: var(--accent); }
-.history-label { font-size: 0.7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.history-label { flex-shrink: 0; font-size: 0.7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 @media (max-width: 480px) {
   /* Receipt rows: name + details on the left, amount and status stacked on the right */
@@ -247,7 +256,9 @@ button:disabled { opacity: 0.6; cursor: default; }
   .bar-row { grid-template-columns: 5.5rem 1fr; row-gap: 0.15rem; }
   .bar-value { grid-column: 2; text-align: left; font-size: 0.85rem; }
   .field-pair { grid-template-columns: 1fr; }
-  .tab { padding: 0.5rem 0.65rem; }
+  .tab { padding: 0.5rem 0.5rem; font-size: 0.95rem; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stat:first-child { grid-column: 1 / -1; }
   h1 { font-size: 1.25rem; }
 }
 
@@ -298,6 +309,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .ask-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ask-examples { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.75rem 0 1rem; }
+.ask-examples button { text-align: left; }
+.ask-form button { justify-content: center; }
 .ask-thinking { display: flex; align-items: center; gap: 0.5rem; }
 .ask-answer { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; margin: 1rem 0; }
 .ask-answer .notice { margin-top: 0; }
@@ -307,6 +320,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .ask-table { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .ask-table th, .ask-table td { text-align: left; padding: 0.35rem 0.75rem 0.35rem 0; border-bottom: 1px solid var(--border); }
 .ask-table th { font-weight: 600; color: var(--muted); }
+.ask-table .num { text-align: right; }
+.ask-table td.num { white-space: nowrap; }
 .ask-sql summary { cursor: pointer; color: var(--accent); font-weight: 500; }
 .ask-sql pre {
   background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem;
