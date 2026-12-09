@@ -3,7 +3,7 @@ import type { AnalystAnswer, Receipt, ReceiptUpdate } from '../api'
 import { todayIso, vatWarnings } from '../format'
 import { receiptsCsv } from './csv'
 import { demoAnswer, NEEDS_APP } from './analystAnswers'
-import { demoApi, liveAsks, MIN_CONFIDENCE, NEEDS_MODEL, PAGE_CLOSED, resetDemo, SAMPLE_PHOTOS, setLiveReader, setMinConfidence, UPLOAD_AGAIN } from './demoApi'
+import { clearDemo, demoApi, liveAsks, MIN_CONFIDENCE, NEEDS_MODEL, PAGE_CLOSED, resetDemo, SAMPLE_PHOTOS, setLiveReader, setMinConfidence, UPLOAD_AGAIN } from './demoApi'
 import { LiveRejected, WENT_OFFLINE, type LiveAnswer, type LiveHints, type LiveReader, type LiveReceipt, type LiveStatus } from './liveReader'
 import { periodFor, summarize } from './periods'
 import { sampleReceipts } from './sampleReceipts'
@@ -102,6 +102,28 @@ describe('demoApi', () => {
       'botika-san-roque.jpg',
       'petrolina-gas-station.jpg',
     ])
+  })
+
+  it('Start empty removes every receipt, stays empty on the next visit, and Reset demo brings them back', async () => {
+    const saved = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+      removeItem: (key: string) => void saved.delete(key),
+    })
+    try {
+      await demoApi.listReceipts()
+      clearDemo()
+      expect(await demoApi.listReceipts()).toEqual([])
+
+      vi.resetModules() // a new page load: fresh module state, same localStorage
+      const next = await import('./demoApi')
+      expect(await next.demoApi.listReceipts()).toEqual([])
+      next.resetDemo()
+      expect(await next.demoApi.listReceipts()).toHaveLength(42)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('"reads" a sample receipt in the time the real model took, then gives its real answer', async () => {

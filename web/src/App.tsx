@@ -1,6 +1,6 @@
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { IS_DEMO } from './api'
-import { DemoBanner } from './demo/DemoParts'
+import { DemoBanner, DemoFooter } from './demo/DemoParts'
 import { AskPage } from './pages/AskPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ReceiptsPage } from './pages/ReceiptsPage'
@@ -39,7 +39,7 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        {IS_DEMO ? "Demo site: nothing you do here leaves your browser." : "Runs entirely on your computer — receipts never leave it."}
+        {IS_DEMO ? <DemoFooter /> : "Runs entirely on your computer — receipts never leave it."}
       </footer>
     </BrowserRouter>
   )

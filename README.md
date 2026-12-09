@@ -32,7 +32,7 @@ Snap or upload a Philippine receipt, get a clean record, and see where your mone
 
 **https://receipt-tracker-demo.pages.dev**, nothing to install.
 
-- **Every screen works**, filled with made-up receipts: review and correct them, confirm them, see the spending summary, export a CSV.
+- **Every screen works**, filled with made-up receipts: review and correct them, confirm them, see the spending summary, export a CSV. **Start empty** (in the banner) clears them to try it with only your own receipts; **Reset demo** brings them back.
 - **The Ask page answers its four example questions** from the demo's receipts (on my PC while the live demo is on). Any other question needs the analyst's model: it works while my PC is running the live demo (below) and otherwise needs the app on your own PC.
 - **The sample receipts under Add** are made-up photos that the real model read on my PC. Picking one replays its actual answer, mistakes included, after the time it really took.
 
@@ -41,7 +41,7 @@ Snap or upload a Philippine receipt, get a clean record, and see where your mone
 >
 > **Questions work the same way.** While the live demo is on, your question and the fields of your demo receipts (merchant, date, amounts, category; no photos) are sent to my PC, the model writes the query and the answer, and nothing is kept. It's limited to 10 questions an hour per visitor.
 >
-> The live demo is only on now and then, since it runs on my own GPU. The banner at the top of the site tells you which: "photos you add are sent to the author's PC" (and the Ask page says the same about questions) means it's on, "nothing leaves your browser" means it's off. When it's off, the samples and every other screen still work, and you can type a receipt's fields in by hand. To read your own receipts any time, run the app on your own PC (below). How the live demo works: [docs/live-demo.md](docs/live-demo.md#read-on-the-authors-pc-live-demo-on-demand).
+> The live demo is only on now and then, since it runs on my own GPU. The banner at the top of the site tells you which: "Live AI: on" or "Live AI: off". When it's off, the samples and every other screen still work, and you can type a receipt's fields in by hand. To read your own receipts any time, run the app on your own PC (below). How the live demo works: [docs/live-demo.md](docs/live-demo.md#read-on-the-authors-pc-live-demo-on-demand).
 
 ### On your own PC
 

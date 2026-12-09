@@ -5,7 +5,8 @@ import { ANALYST_EXAMPLES, type AnalystAnswer, type AnswerReceipts, type Receipt
 import { formatPeso } from '../format'
 import { addDays, periodFor } from './periods'
 
-export const NEEDS_APP = 'The analyst needs the app running on your PC.'
+export const NEEDS_APP =
+  "Only the example questions can be answered right now: the others need the AI model on the author's PC, and it isn't on."
 export const NOTHING_FOUND = "I didn't find any receipts matching that." // AnswerChecks.NothingFound
 
 type Counted = Receipt & { date: string; total: number }

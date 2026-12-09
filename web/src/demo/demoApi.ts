@@ -35,8 +35,8 @@ export const SAMPLE_PHOTOS = /* @__PURE__ */ Object.entries(modelAnswers).map(([
 }))
 
 export const NEEDS_MODEL =
-  'Reading receipts needs the AI model, which runs on your own computer, not on this demo site. ' +
-  'Try one of the sample receipts on the Add page, or fill in the fields yourself.'
+  "Reading receipts needs the AI model, which runs on the author's PC, not on this site; it only reads photos you add " +
+  "while it's on. Try a sample receipt on the Add page, or fill in the fields yourself."
 
 export const PAGE_CLOSED = "The page was closed before the author's PC finished reading it; upload the photo again."
 export const UPLOAD_AGAIN = 'This photo is no longer open in this page; upload it again.'
@@ -45,6 +45,9 @@ export const UPLOAD_AGAIN = 'This photo is no longer open in this page; upload i
 let live: LiveReader | undefined = /* @__PURE__ */ createLiveReader(import.meta.env.VITE_LIVE_URL)
 // Visitors' own photos, for Try again: this page only, never saved.
 const livePhotos = /* @__PURE__ */ new Map<string, File>()
+
+/** This build has an address for the author's PC (VITE_LIVE_URL), on or not. */
+export const hasLiveDemo = (): boolean => live !== undefined
 
 /** The author's PC, if it's reading photos right now (null when it isn't, or with no live demo). */
 export const liveStatus = (): Promise<LiveStatus | null> => live?.status() ?? Promise.resolve(null)
@@ -122,6 +125,13 @@ export function resetDemo() {
     // nothing saved anyway
   }
   receipts = undefined
+}
+
+/** No receipts at all, remembered across visits (the Start empty button); Reset demo brings the made-up ones back. */
+export function clearDemo() {
+  receipts = [] // a new list: answers still on their way from the PC find nothing to fill in
+  livePhotos.clear()
+  save()
 }
 
 function initialReceipts(): DemoReceipt[] {
@@ -545,7 +555,7 @@ export const demoApi = {
       return summarize(load(), period, date ?? todayIso())
     }),
 
-  // The AI analyst needs the model on the user's PC: only the Ask page's example questions are answered here.
+  // The AI analyst needs the model on the author's PC: only the Ask page's example questions are answered here.
   askAnalyst: async (question: string, signal?: AbortSignal): Promise<AnalystAnswer> => {
     const example = () => later(() => demoAnswer(question, load(), todayIso()))
     if (live && (await liveAsks())) {

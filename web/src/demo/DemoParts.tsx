@@ -1,12 +1,12 @@
 // What only the demo site shows (`npm run build:demo`): a banner saying it's a demo, sample receipts to "upload",
 // and, while the author runs scripts/live-demo.ps1, a note that visitors' own photos are read on the author's PC.
 import { useEffect, useState } from 'react'
-import { liveAsks, liveStatus, resetDemo, SAMPLE_PHOTOS } from './demoApi'
+import { clearDemo, hasLiveDemo, liveAsks, liveStatus, resetDemo, SAMPLE_PHOTOS } from './demoApi'
 import type { LiveStatus } from './liveReader'
 
-/** The author's PC, if it's reading photos right now (null while checking, when it isn't, or with no live demo). */
-function useLiveStatus(): LiveStatus | null {
-  const [status, setStatus] = useState<LiveStatus | null>(null)
+/** The author's PC, if it's reading photos right now: undefined while checking, null when it isn't (or with no live demo). */
+function useLiveStatus(): LiveStatus | null | undefined {
+  const [status, setStatus] = useState<LiveStatus | null>()
   useEffect(() => {
     let current = true
     liveStatus().then((s) => {
@@ -19,9 +19,9 @@ function useLiveStatus(): LiveStatus | null {
   return status
 }
 
-/** True while the author's PC will answer questions too (checked once on mount). */
-function useLiveAsks(): boolean {
-  const [on, setOn] = useState(false)
+/** True while the author's PC will answer questions too (checked once on mount; undefined while checking). */
+function useLiveAsks(): boolean | undefined {
+  const [on, setOn] = useState<boolean>()
   useEffect(() => {
     let current = true
     liveAsks().then((v) => {
@@ -49,7 +49,39 @@ export function LiveAskNotice() {
 /** The label before the Ask page's example questions. */
 export function AskExamplesLabel() {
   const live = useLiveAsks()
-  return <span className="muted">{live ? 'Any question works. Or try:' : 'Try:'}</span>
+  if (live) return <span className="muted">Any question works. Or try:</span>
+  if (live === false)
+    return (
+      <span className="muted">
+        {hasLiveDemo()
+          ? "Other questions need the author's PC, which is off right now. Try:"
+          : "Other questions need the AI model, which this site doesn't have. Try:"}
+      </span>
+    )
+  return <span className="muted">Try:</span>
+}
+
+/** What the banner says about the AI model: on (the author's PC), off, or none at all on this build. */
+function LiveAiStatus({ live }: { live: LiveStatus | null | undefined }) {
+  if (live === undefined) return null // still checking: say nothing rather than flash "off"
+  if (live)
+    return (
+      <>
+        {' '}
+        <strong>Live AI: on.</strong>{' '}
+        {'questionsPerVisitorPerHour' in live
+          ? "Photos you add and questions you ask go to the author's PC, then are deleted."
+          : "Photos you add go to the author's PC to be read, then are deleted."}
+      </>
+    )
+  if (!hasLiveDemo()) return <> The AI model isn't on this site: you see answers the real model gave earlier.</>
+  return (
+    <>
+      {' '}
+      <strong>Live AI: off.</strong> The model runs on the author's PC, which isn't on right now; you see answers it
+      gave earlier.
+    </>
+  )
 }
 
 export function DemoBanner() {
@@ -57,22 +89,39 @@ export function DemoBanner() {
   return (
     <div className="demo-banner" role="note">
       <span>
-        <strong>Demo</strong> with made-up receipts
-        {live
-          ? "; photos you add are sent to the author's PC to be read, and it answers questions too."
-          : '; nothing leaves your browser.'}
+        <strong>Demo</strong> with made-up receipts.
+        <LiveAiStatus live={live} />
       </span>
-      <button
-        className="small"
-        onClick={() => {
-          resetDemo()
-          window.location.assign('/')
-        }}
-      >
-        Reset demo
-      </button>
+      <span className="demo-actions">
+        <button
+          className="small"
+          onClick={() => {
+            clearDemo()
+            window.location.assign('/upload')
+          }}
+        >
+          Start empty
+        </button>
+        <button
+          className="small"
+          onClick={() => {
+            resetDemo()
+            window.location.assign('/')
+          }}
+        >
+          Reset demo
+        </button>
+      </span>
     </div>
   )
+}
+
+/** The demo's footer: where visitors' data goes, which depends on whether the author's PC is on. */
+export function DemoFooter() {
+  const live = useLiveStatus()
+  return live
+    ? "Demo site: your receipts stay in your browser; only photos and questions you send go to the author's PC, and nothing is kept there."
+    : 'Demo site: nothing you do here leaves your browser.'
 }
 
 /** The synthetic receipts from eval/make_demo_receipts.py; picking one "uploads" it like a real photo. */
@@ -101,8 +150,8 @@ export function SamplePicker({ onPick }: { onPick: (file: File) => void }) {
       )}
       <h2>Try a sample receipt</h2>
       <p className="muted">
-        This demo site has no AI model. These made-up receipts were read by the real model on a PC; picking one replays
-        its actual answer (mistakes included) after the time it really took.
+        These made-up receipts were read earlier by the real model; picking one replays its actual answer (mistakes
+        included) after the time it really took.
       </p>
       <div className="sample-grid">
         {SAMPLE_PHOTOS.map((s) => (
