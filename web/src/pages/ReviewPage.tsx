@@ -5,6 +5,7 @@ import { ImageViewer } from '../ImageViewer'
 import { renderRotated, type Rotation } from '../imageTools'
 import { ErrorBox, Flags, StatusBadge } from '../components'
 import {
+  formatDate,
   formatMoneyInput,
   parseMoney,
   shiftDecimal,
@@ -43,7 +44,19 @@ export function ReviewPage() {
   return (
     <section>
       <div className="page-header">
-        <h1>{isBusy(receipt) ? receipt.originalFileName : receipt.name}</h1>
+        <div className="page-title">
+          {isBusy(receipt) ? (
+            <h1>{receipt.originalFileName}</h1>
+          ) : (
+            <>
+              <h1>{receipt.merchant || 'Unnamed receipt'}</h1>
+              <p className="page-subtitle muted">
+                {receipt.date && <span>{formatDate(receipt.date)}</span>}
+                <span title="The receipt's name in exports">File name: {receipt.name}</span>
+              </p>
+            </>
+          )}
+        </div>
         <span className="header-badges">
           <StatusBadge status={receipt.status} />
           {receipt.confidence != null && (
