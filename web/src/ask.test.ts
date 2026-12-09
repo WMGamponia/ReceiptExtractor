@@ -1,6 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import type { AnswerReceiptItem, AnswerReceipts } from './api'
-import { analystBadge, answerParagraphs, canSort, initialSort, nextSort, RECEIPTS_PAGE, receiptsSummary, sortItems } from './ask'
+import {
+  analystBadge, answerParagraphs, canSort, columnLabel, initialSort, isNumericColumn, nextSort, RECEIPTS_PAGE,
+  receiptsSummary, sortItems,
+} from './ask'
+
+describe('result table', () => {
+  it('labels columns for people', () => {
+    expect(columnLabel('total_php')).toBe('Total (₱)')
+    expect(columnLabel('vat_exempt_php')).toBe('Vat exempt (₱)')
+    expect(columnLabel('merchant')).toBe('Merchant')
+    expect(columnLabel('receipt_count')).toBe('Receipt count')
+  })
+
+  it('right-aligns only columns of numbers', () => {
+    const rows = [['Meralco', '₱12,594.00', '3', '2026-10'], ['Lazada', '₱9,743.75', '', '2026-11']]
+    expect(isNumericColumn(rows, 0)).toBe(false)
+    expect(isNumericColumn(rows, 1)).toBe(true)
+    expect(isNumericColumn(rows, 2)).toBe(true)
+    expect(isNumericColumn(rows, 3)).toBe(false)
+    expect(isNumericColumn([], 0)).toBe(false)
+  })
+})
 
 describe('answerParagraphs', () => {
   it('splits on blank lines', () => expect(answerParagraphs('A\n\nB')).toEqual(['A', 'B']))

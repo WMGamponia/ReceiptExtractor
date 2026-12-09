@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link } from 'react-router-dom'
 import { ANALYST_EXAMPLES, api, IS_DEMO, type AnalystAnswer, type AnalystUsage, type AnswerReceipts } from '../api'
 import {
-  analystBadge, answerParagraphs, canSort, initialSort, nextSort, RECEIPTS_PAGE, receiptsSummary, sortItems,
+  analystBadge, answerParagraphs, canSort, columnLabel, initialSort, isNumericColumn, nextSort, RECEIPTS_PAGE, receiptsSummary, sortItems,
   type ReceiptSort,
 } from '../ask'
 import { ErrorBox } from '../components'
@@ -109,6 +109,7 @@ export function AskPage() {
 function Answer({ answer }: { answer: AnalystAnswer }) {
   const paragraphs = answerParagraphs(answer.answer)
   const unanswered = answer.failed || answer.refused
+  const numeric = answer.columns.map((_, j) => isNumericColumn(answer.rows, j))
   return (
     <div className="ask-answer">
       <div className={unanswered ? 'notice notice-warn' : 'ask-text'} role={unanswered ? 'status' : undefined}>
@@ -130,8 +131,10 @@ function Answer({ answer }: { answer: AnalystAnswer }) {
           <table className="ask-table">
             <thead>
               <tr>
-                {answer.columns.map((c) => (
-                  <th key={c}>{c}</th>
+                {answer.columns.map((c, j) => (
+                  <th key={c} className={numeric[j] ? 'num' : undefined} title={c}>
+                    {columnLabel(c)}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -139,7 +142,9 @@ function Answer({ answer }: { answer: AnalystAnswer }) {
               {answer.rows.map((row, i) => (
                 <tr key={i}>
                   {row.map((value, j) => (
-                    <td key={j}>{value}</td>
+                    <td key={j} className={numeric[j] ? 'num' : undefined}>
+                      {value}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -206,7 +211,7 @@ function ReceiptsBehind({ receipts }: { receipts: AnswerReceipts }) {
                 </td>
                 <td>{r.merchant ?? '(no merchant)'}</td>
                 <td>{r.category ?? ''}</td>
-                <td>{r.value}</td>
+                <td className="num">{r.value}</td>
               </tr>
             ))}
           </tbody>
