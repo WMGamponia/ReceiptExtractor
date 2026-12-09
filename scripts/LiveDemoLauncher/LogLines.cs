@@ -9,6 +9,10 @@ namespace LiveDemoLauncher;
 /// </summary>
 public static partial class LogLines
 {
+    // What live-demo.ps1 writes when it opens an app (SyncTests), which is closed again at the end.
+    public const string TailscaleStarted = "Starting Tailscale...";
+    public const string OllamaStarted = "Starting Ollama...";
+
     // The service's console log: "19:18:52 info: LiveDemo[0] Read a 59 KB photo …".
     [GeneratedRegex(@"^(?<time>\d\d:\d\d):\d\d (?<level>trce|dbug|info|warn|fail|crit): (?<category>[\w.]+)\[\d+\] (?<message>.*)$")]
     private static partial Regex LogLine();

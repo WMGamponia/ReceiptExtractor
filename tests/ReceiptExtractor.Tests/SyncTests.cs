@@ -86,4 +86,34 @@ public class SyncTests
         Assert.True(check < script.IndexOf("funnel --bg", StringComparison.Ordinal));
         Assert.True(check < script.IndexOf("dotnet build", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("$startedTailscale", "Start-Process $tailscaleApp", "tailscale-ipn")]
+    [InlineData("$startedOllama", "Start-Process $ollamaApp", "'ollama app'")]
+    public void Live_demo_script_closes_the_apps_it_started(string flag, string start, string closes)
+    {
+        // The script leaves the PC as it found it: an app it opened is closed again on every way out once it has (a
+        // missing model, Tailscale, a failed build or Funnel too), so its cleanup starts before the first app does.
+        var script = File.ReadAllText(RepoFile("scripts/live-demo.ps1"));
+        var started = script.IndexOf($"{flag} = $true", StringComparison.Ordinal);
+        var cleanup = script.IndexOf("\ntry {", StringComparison.Ordinal); // the script's own, not a function's
+        var finallyAt = script.IndexOf("} finally {", StringComparison.Ordinal);
+
+        Assert.True(started > script.IndexOf(start, StringComparison.Ordinal),
+            $"live-demo.ps1 doesn't remember that it ran {start}");
+        Assert.True(cleanup >= 0 && cleanup < script.IndexOf("$ollamaApp", StringComparison.Ordinal),
+            "the cleanup in live-demo.ps1 starts after it may have opened an app");
+        Assert.Contains($"if ({flag})", script[finallyAt..]);
+        Assert.Contains(closes, script[finallyAt..]);
+    }
+
+    [Theory]
+    [InlineData(LiveDemoLauncher.LogLines.TailscaleStarted)]
+    [InlineData(LiveDemoLauncher.LogLines.OllamaStarted)]
+    public void Window_knows_the_lines_the_script_writes_when_it_starts_an_app(string line)
+    {
+        // When the window ends the script itself (its finally never runs), these lines say which apps to close.
+        var script = File.ReadAllText(RepoFile("scripts/live-demo.ps1"));
+        Assert.Contains($"Write-Host '{line}'", script);
+    }
 }

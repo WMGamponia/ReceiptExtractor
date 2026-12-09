@@ -47,7 +47,7 @@ One-time setup:
 powershell -ExecutionPolicy Bypass -File scripts\live-demo.ps1   # needs Ollama with the model; Ctrl+C to stop
 ```
 
-It starts Ollama and Tailscale if they aren't running.
+It starts Ollama and Tailscale if they aren't running. When it stops, or fails on the way, it turns Funnel off and closes whichever of the two it opened, so the PC is left as it was: closing Tailscale takes the PC off the tailnet, and closing Ollama stops its server and frees the GPU. The app an error points you to is left open (Ollama when the model still needs downloading, Tailscale when you need to sign in). Apps that were already running are left alone.
 
 **Or double-click `LiveDemo.exe`**, a window that runs the script for you (build it once with `dotnet publish scripts/LiveDemoLauncher -o publish/live-demo`; it remembers this checkout's folder, so build it on the PC that runs the demo). It shows:
 - whether it's on, and the public address (Copy);
