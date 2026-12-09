@@ -6,7 +6,7 @@ How the demo site at **https://receipt-tracker-demo.pages.dev** is built and dep
 
 `npm run build:demo` builds the web app as a static site that needs no server and no AI model, for Cloudflare Pages:
 
-- **Made-up data only.** 40 confirmed receipts over the past year fill the Spending page, dated relative to today so it never looks stale. Everything a visitor does stays in their browser (`localStorage`); **Reset demo** starts over.
+- **Made-up data only.** 40 confirmed receipts over the past year fill the Spending page, dated relative to today so it never looks stale. Everything a visitor does stays in their browser (`localStorage`); **Start empty** removes every receipt (made-up ones too) so visitors can try it with only their own, and **Reset demo** brings the made-up ones back.
 - **Real model answers on synthetic receipts.** Real receipt photos are personal data, so they never go on the demo. `eval/make_demo_receipts.py` draws five made-up PH receipts (made-up stores, TIN `000-000-000-000`: a carinderia, a supermarket with a VAT tax table, a pharmacy with a senior citizen discount, a tilted and faded gas-station slip, a non-VAT sari-sari store) and has the real app read them with `qwen3-vl:8b-instruct`. On **Add**, picking one replays the model's actual answer after the time it really took, mistakes included: it files the sari-sari store under Food.
 - Uploading your own photo explains that reading receipts needs the model on your own computer, **unless the live demo is on** (below); so does **Re-extract**.
 

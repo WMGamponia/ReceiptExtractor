@@ -127,6 +127,13 @@ export function resetDemo() {
   receipts = undefined
 }
 
+/** No receipts at all, remembered across visits (the Start empty button); Reset demo brings the made-up ones back. */
+export function clearDemo() {
+  receipts = [] // a new list: answers still on their way from the PC find nothing to fill in
+  livePhotos.clear()
+  save()
+}
+
 function initialReceipts(): DemoReceipt[] {
   const today = todayIso()
   const confirmed = sampleReceipts(today).map((fields) => {

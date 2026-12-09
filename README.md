@@ -32,7 +32,7 @@ Snap or upload a Philippine receipt, get a clean record, and see where your mone
 
 **https://receipt-tracker-demo.pages.dev**, nothing to install.
 
-- **Every screen works**, filled with made-up receipts: review and correct them, confirm them, see the spending summary, export a CSV.
+- **Every screen works**, filled with made-up receipts: review and correct them, confirm them, see the spending summary, export a CSV. **Start empty** (in the banner) clears them to try it with only your own receipts; **Reset demo** brings them back.
 - **The Ask page answers its four example questions** from the demo's receipts (on my PC while the live demo is on). Any other question needs the analyst's model: it works while my PC is running the live demo (below) and otherwise needs the app on your own PC.
 - **The sample receipts under Add** are made-up photos that the real model read on my PC. Picking one replays its actual answer, mistakes included, after the time it really took.
 

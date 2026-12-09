@@ -1,7 +1,7 @@
 // What only the demo site shows (`npm run build:demo`): a banner saying it's a demo, sample receipts to "upload",
 // and, while the author runs scripts/live-demo.ps1, a note that visitors' own photos are read on the author's PC.
 import { useEffect, useState } from 'react'
-import { hasLiveDemo, liveAsks, liveStatus, resetDemo, SAMPLE_PHOTOS } from './demoApi'
+import { clearDemo, hasLiveDemo, liveAsks, liveStatus, resetDemo, SAMPLE_PHOTOS } from './demoApi'
 import type { LiveStatus } from './liveReader'
 
 /** The author's PC, if it's reading photos right now: undefined while checking, null when it isn't (or with no live demo). */
@@ -92,15 +92,26 @@ export function DemoBanner() {
         <strong>Demo</strong> with made-up receipts.
         <LiveAiStatus live={live} />
       </span>
-      <button
-        className="small"
-        onClick={() => {
-          resetDemo()
-          window.location.assign('/')
-        }}
-      >
-        Reset demo
-      </button>
+      <span className="demo-actions">
+        <button
+          className="small"
+          onClick={() => {
+            clearDemo()
+            window.location.assign('/upload')
+          }}
+        >
+          Start empty
+        </button>
+        <button
+          className="small"
+          onClick={() => {
+            resetDemo()
+            window.location.assign('/')
+          }}
+        >
+          Reset demo
+        </button>
+      </span>
     </div>
   )
 }
