@@ -1,4 +1,5 @@
-// Math for the receipt image viewer, plus the canvas code that bakes a rotation into the image file.
+// Math for the receipt image viewer, plus the canvas code that bakes a rotation into the image file
+// and shrinks big phone photos before upload.
 // The math is kept separate from React so it can be unit-tested.
 
 export type Rotation = 0 | 90 | 180 | 270
@@ -88,4 +89,51 @@ export async function renderRotated(imageUrl: string, rotation: Rotation): Promi
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't encode the image."))), type, 0.92),
   )
   return { blob, fileName }
+}
+
+/**
+ * Longest side, in pixels, of a photo we upload. Phone photos are 3060x4080 (3-4 MB): the model only reads them at
+ * this size anyway (PhotoForModel.MaxSide in the API; at full size it took twice as long for no gain), so sending
+ * the full photo from a phone just makes the upload slow. Same as PhotoForModel.MaxSide (SyncTests).
+ */
+export const MAX_PHOTO_SIDE = 1600
+
+/** The size that fits inside max x max, keeping the shape; the same size if it already fits. */
+export function fitWithin(image: Size, max: number): Size {
+  const scale = Math.min(1, max / Math.max(image.width, image.height))
+  return scale === 1 ? image : { width: Math.round(image.width * scale), height: Math.round(image.height * scale) }
+}
+
+/**
+ * The photo shrunk to MAX_PHOTO_SIDE, turned upright, as the same type and file name; the same file if it's
+ * already small enough or the browser can't read it (the API turns and shrinks it then).
+ */
+export async function shrinkPhoto(file: File): Promise<File> {
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch {
+    return file
+  }
+  try {
+    const out = fitWithin(bitmap, MAX_PHOTO_SIDE)
+    if (out === bitmap) return file
+
+    const canvas = document.createElement('canvas')
+    canvas.width = out.width
+    canvas.height = out.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.imageSmoothingQuality = 'high' // keeps small print readable when shrinking a lot
+    ctx.drawImage(bitmap, 0, 0, out.width, out.height)
+
+    const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg' // PNG keeps screenshots' text sharp
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.92))
+    // A bigger result (rare: an already well-compressed photo) isn't worth sending.
+    return blob && blob.size < file.size ? new File([blob], file.name, { type, lastModified: file.lastModified }) : file
+  } catch {
+    return file
+  } finally {
+    bitmap.close()
+  }
 }

@@ -4,6 +4,7 @@ import { api, IS_DEMO, isBusy, type Receipt } from '../api'
 import { ErrorBox, StatusBadge } from '../components'
 import { SamplePicker } from '../demo/DemoParts'
 import { formatDate, formatPeso } from '../format'
+import { shrinkPhoto } from '../imageTools'
 import { useReceipt } from '../useReceipt'
 
 const ACCEPTED = ['image/jpeg', 'image/png']
@@ -25,7 +26,7 @@ export function UploadPage() {
         continue
       }
       try {
-        const receipt = await api.uploadReceipt(file)
+        const receipt = await api.uploadReceipt(await shrinkPhoto(file))
         setUploads((current) => [receipt, ...current])
       } catch (e) {
         setError(`${file.name}: ${(e as Error).message}`)

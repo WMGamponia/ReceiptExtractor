@@ -1,24 +1,24 @@
 {
-  "key": "889705c45482df96",
+  "key": "295fdaa867503cc9",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
     "merchant": "CEBU SEALTRUST AUTO SUPPLY",
     "date": "2026-09-19",
     "total": 300.0,
     "vat_amount": 36.0,
-    "vatable_sales": 26785.0,
+    "vatable_sales": 264.0,
     "vat_exempt_sales": 0.0,
     "discount": 0.0,
     "service_charge": 0.0
   },
-  "seconds": 9.63,
+  "seconds": 4.07,
   "confidence": {
-    "overall": 0.595,
+    "overall": 0.732,
     "fields": {
-      "date": 0.997,
-      "total": 0.997,
-      "vat_amount": 0.983,
-      "vatable_sales": 0.595,
+      "date": 0.985,
+      "total": 0.996,
+      "vat_amount": 0.732,
+      "vatable_sales": 0.842,
       "vat_exempt_sales": 1.0,
       "discount": 1.0,
       "service_charge": 1.0

@@ -51,6 +51,20 @@ public class SyncTests
     }
 
     [Fact]
+    public void Photo_size_limit_matches_the_eval()
+    {
+        // The eval shrinks photos the same way the app does, or its accuracy says nothing about what the app reads.
+        var python = Regex.Match(File.ReadAllText(RepoFile("eval/try_vision.py")), @"^MAX_SIDE = (\d+)", RegexOptions.Multiline)
+            .Groups[1].Value;
+
+        Assert.Equal(PhotoForModel.MaxSide.ToString(), python);
+
+        // The web app shrinks phone photos to the same size before uploading (web/src/imageTools.ts).
+        var web = Regex.Match(File.ReadAllText(RepoFile("web/src/imageTools.ts")), @"MAX_PHOTO_SIDE = (\d+)").Groups[1].Value;
+        Assert.Equal(PhotoForModel.MaxSide.ToString(), web);
+    }
+
+    [Fact]
     public void Confidence_threshold_is_the_same_everywhere()
     {
         // appsettings.json is what the app uses; the OllamaOptions default covers a missing setting; the demo site

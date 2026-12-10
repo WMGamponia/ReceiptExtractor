@@ -40,7 +40,7 @@ from pathlib import Path
 import ollama
 
 from compare_approaches import APPROACHES, TEXT_PROMPT, Skip, run
-from try_vision import PROMPT, Receipt
+from try_vision import MAX_SIDE, PROMPT, Receipt
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = ROOT / "datasets" / "labels"
@@ -158,7 +158,7 @@ def load_dataset() -> list[tuple[Path, dict]]:
 
 def cache_key(approach: str, model: str, image: Path) -> str:
     h = hashlib.sha256()
-    for part in (approach, model, PROMPT, TEXT_PROMPT, "confidence-v1"):
+    for part in (approach, model, PROMPT, TEXT_PROMPT, "confidence-v1", f"max-side-{MAX_SIDE}"):
         h.update(part.encode())
     h.update(image.read_bytes())
     return h.hexdigest()[:16]

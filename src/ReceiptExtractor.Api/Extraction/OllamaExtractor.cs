@@ -122,7 +122,7 @@ public sealed class OllamaExtractor(HttpClient http, IOptions<OllamaOptions> opt
                 {
                     role = "user",
                     content = Prompt + UserHints.Prompt(hints),
-                    images = new[] { Convert.ToBase64String(PhotoOrientation.Upright(image)) },
+                    images = new[] { Convert.ToBase64String(PhotoForModel.Prepare(image)) },
                 },
             },
         };

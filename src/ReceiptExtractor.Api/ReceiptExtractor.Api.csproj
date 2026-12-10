@@ -14,7 +14,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.*" />
-    <!-- Turns sideways phone photos upright (Extraction/PhotoOrientation.cs). SkiaSharp brings the Windows native
+    <!-- Turns sideways phone photos upright (Extraction/PhotoForModel.cs). SkiaSharp brings the Windows native
          library; the Linux one (for Docker) is a separate package. -->
     <PackageReference Include="SkiaSharp" Version="4.153.1" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.153.1" />

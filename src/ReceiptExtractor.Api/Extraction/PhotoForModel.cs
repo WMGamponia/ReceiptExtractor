@@ -3,17 +3,29 @@ using SkiaSharp;
 namespace ReceiptExtractor.Api.Extraction;
 
 /// <summary>
+/// The photo the model reads: upright, and no bigger than <see cref="MaxSide"/>.
 /// Phones often save a photo sideways plus an EXIF tag saying how to turn it. Browsers obey the tag, so the photo
 /// looks fine in the app, but Ollama sends the pixels to the model as stored: it read the receipt on its side and
 /// dropped decimal points (89286 for 892.86). This turns such photos upright before they're sent.
+/// Phone photos are also big (3060x4080): Ollama turns one into ~4000 image tokens, and reading it took about twice as
+/// long as the same photo at 1600 px, with no gain in accuracy (eval/RESULTS.md). Same as upright() in eval/try_vision.py.
 /// </summary>
-public static class PhotoOrientation
+public static class PhotoForModel
 {
-    /// <summary>The photo turned upright as a JPEG; the same array if it's already upright or can't be read.</summary>
-    public static byte[] Upright(byte[] image)
+    /// <summary>Longest side, in pixels, of the photo the model sees. Same as MAX_SIDE in eval/try_vision.py.</summary>
+    public const int MaxSide = 1600;
+
+    /// <summary>
+    /// The photo turned upright and shrunk to <see cref="MaxSide"/>, as a JPEG; the same array if it's already upright
+    /// and small enough, or can't be read.
+    /// </summary>
+    public static byte[] Prepare(byte[] image)
     {
         using var codec = SKCodec.Create(new SKMemoryStream(image));
-        if (codec is null || codec.EncodedOrigin == SKEncodedOrigin.TopLeft)
+        if (codec is null)
+            return image;
+        var size = codec.Info;
+        if (codec.EncodedOrigin == SKEncodedOrigin.TopLeft && Math.Max(size.Width, size.Height) <= MaxSide)
             return image;
 
         var origin = codec.EncodedOrigin;
@@ -35,11 +47,16 @@ public static class PhotoOrientation
             _ => (SKMatrix.Identity, false),
         };
 
-        using var upright = turned ? new SKBitmap(stored.Height, stored.Width) : new SKBitmap(stored.Width, stored.Height);
+        var scale = Math.Min(1f, MaxSide / Math.Max(w, h));
+        int outW = (int)Math.Round((turned ? h : w) * scale), outH = (int)Math.Round((turned ? w : h) * scale);
+        using var upright = new SKBitmap(outW, outH);
         using (var canvas = new SKCanvas(upright))
+        using (var source = SKImage.FromBitmap(stored))
         {
-            canvas.SetMatrix(matrix);
-            canvas.DrawBitmap(stored, 0, 0, SKSamplingOptions.Default);
+            canvas.Scale(scale);
+            canvas.Concat(in matrix);
+            // Mipmaps keep small print sharp when shrinking a lot; plain linear filtering would skip pixels.
+            canvas.DrawImage(source, 0, 0, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         }
 
         using var jpeg = upright.Encode(SKEncodedImageFormat.Jpeg, 92);

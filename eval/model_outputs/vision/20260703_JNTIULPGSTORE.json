@@ -1,9 +1,9 @@
 {
-  "key": "4aaef715bfe5f32b",
+  "key": "46833964df7d253e",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
     "merchant": "JNTIU LPG STORE",
-    "date": "2025-09-29",
+    "date": "2025-03-26",
     "total": 1460.0,
     "vat_amount": 0.0,
     "vatable_sales": 0.0,
@@ -11,15 +11,15 @@
     "discount": 0.0,
     "service_charge": 0.0
   },
-  "seconds": 9.52,
+  "seconds": 3.97,
   "confidence": {
-    "overall": 0.508,
+    "overall": 0.798,
     "fields": {
-      "date": 0.508,
-      "total": 0.99,
-      "vat_amount": 0.998,
-      "vatable_sales": 0.998,
-      "vat_exempt_sales": 0.988,
+      "date": 0.798,
+      "total": 0.956,
+      "vat_amount": 0.999,
+      "vatable_sales": 0.999,
+      "vat_exempt_sales": 0.986,
       "discount": 1.0,
       "service_charge": 1.0
     }

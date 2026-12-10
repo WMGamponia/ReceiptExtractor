@@ -1,5 +1,5 @@
 {
-  "key": "bc0c2ebe10392a5f",
+  "key": "523e79b7544e069c",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
     "merchant": "Pet Express",
@@ -11,16 +11,16 @@
     "discount": 0.0,
     "service_charge": 0.0
   },
-  "seconds": 6.63,
+  "seconds": 4.26,
   "confidence": {
-    "overall": 0.986,
+    "overall": 0.679,
     "fields": {
       "date": 1.0,
       "total": 1.0,
       "vat_amount": 1.0,
       "vatable_sales": 1.0,
-      "vat_exempt_sales": 0.986,
-      "discount": 1.0,
+      "vat_exempt_sales": 0.996,
+      "discount": 0.679,
       "service_charge": 1.0
     }
   }

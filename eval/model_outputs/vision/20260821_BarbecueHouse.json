@@ -1,27 +1,27 @@
 {
-  "key": "b8cb72202fc50434",
+  "key": "b277cf2a35e65426",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
-    "merchant": "ANUNCIACION A. MECCHILL",
-    "date": "2026-02-21",
+    "merchant": "ANUNCIACION A. MECHILL",
+    "date": "2026-08-21",
     "total": 6498.91,
-    "vat_amount": 233.21,
-    "vatable_sales": 1943.45,
-    "vat_exempt_sales": 5441.67,
+    "vat_amount": 590.81,
+    "vatable_sales": 3886.25,
+    "vat_exempt_sales": 1943.45,
     "discount": 388.81,
     "service_charge": 590.81
   },
-  "seconds": 10.04,
+  "seconds": 4.52,
   "confidence": {
-    "overall": 0.478,
+    "overall": 0.507,
     "fields": {
-      "date": 0.478,
-      "total": 1.0,
-      "vat_amount": 0.998,
-      "vatable_sales": 0.989,
-      "vat_exempt_sales": 0.89,
-      "discount": 0.646,
-      "service_charge": 1.0
+      "date": 0.843,
+      "total": 0.99,
+      "vat_amount": 0.976,
+      "vatable_sales": 0.911,
+      "vat_exempt_sales": 1.0,
+      "discount": 0.507,
+      "service_charge": 0.997
     }
   }
 }

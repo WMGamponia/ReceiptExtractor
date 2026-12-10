@@ -1,9 +1,9 @@
 {
-  "key": "7c1559840c77328c",
+  "key": "1e5da093c87b4ffc",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
     "merchant": "Cebu PSI Hose Center",
-    "date": "2024-05-10",
+    "date": "2024-02-15",
     "total": 250.0,
     "vat_amount": 24.64,
     "vatable_sales": 205.36,
@@ -11,14 +11,14 @@
     "discount": 0.0,
     "service_charge": 0.0
   },
-  "seconds": 10.01,
+  "seconds": 4.27,
   "confidence": {
-    "overall": 0.712,
+    "overall": 0.698,
     "fields": {
-      "date": 0.727,
+      "date": 0.698,
       "total": 1.0,
-      "vat_amount": 0.949,
-      "vatable_sales": 0.712,
+      "vat_amount": 0.952,
+      "vatable_sales": 0.701,
       "vat_exempt_sales": 1.0,
       "discount": 1.0,
       "service_charge": 1.0
