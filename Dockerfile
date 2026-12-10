@@ -10,6 +10,9 @@ COPY web/ ./
 # `npm run build` type-checks the tests too, and format.test.ts / confidence.test.ts / demo/analystAnswers.test.ts
 # import the cases shared with the API and eval.
 COPY tests/vat-cases.json tests/confidence-cases.json tests/review-lines-cases.json /tests/
+# The footer's version comes from git (web/version.ts), which the image doesn't have: pass it in, e.g.
+# `docker compose build --build-arg APP_VERSION=26.12.10.3`. Without it the footer shows no version.
+ARG APP_VERSION
 RUN npm run build
 
 # 2. Publish the API with the web app in its wwwroot (what publish.cmd does for the exe).

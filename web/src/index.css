@@ -61,6 +61,8 @@ main { max-width: 960px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
 .app-header nav a.active { color: var(--accent); background: var(--accent-soft); }
 .app-header nav a.nav-add { color: var(--accent); }
 .app-footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 2rem 1rem; }
+.app-footer p { margin: 0; }
+.app-footer .app-version { margin-top: 0.35rem; font-size: 0.75rem; font-variant-numeric: tabular-nums; opacity: 0.8; }
 
 /* Buttons */
 button, .button {

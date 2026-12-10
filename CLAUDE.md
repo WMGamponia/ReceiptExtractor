@@ -22,6 +22,8 @@ Keep ROADMAP.md checkboxes in sync too.
   (User hints for "re-extract with my changes" are appended at runtime by `Extraction/UserHints.cs`; API and the live
   demo's `hints` form field only. `ReextractRequest.Check` holds the rules for both.)
 - Frontend: React + TypeScript + Vite PWA in `web/`; dev server proxies `/api` to the API on :5036.
+  Version (footer): YY.M.D.X (26.8.1.1, no leading zeros) from git at build time in `web/version.ts` (day of the newest commit, X = commits
+  that day on first-parent history, i.e. merged PRs on main); `APP_VERSION` overrides; none in shallow clones or Docker.
   VAT checks exist in both `ReceiptValidator.cs` and `web/src/format.ts` — keep them in sync.
   Confidence score (spec `docs/superpowers/specs/2026-10-01-confidence-score-design.md`; only date and total gate review, `GatedFields`): token logprobs from Ollama →
   `ConfidenceScorer.cs` (copy in `eval/confidence.py`) → `ConfidenceGate.cs` (copy in `web/src/confidence.ts`); shared
