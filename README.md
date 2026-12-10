@@ -104,7 +104,7 @@ flowchart LR
   B --> C["Background worker:<br/>photo turned upright,<br/>read by the local model"]
   C --> D[Fields parsed<br/>and cleaned]
   D --> E{"VAT, date and<br/>total checks"}
-  E -- pass --> F{"Model confident<br/>(≥ 0.95)?"}
+  E -- pass --> F{"Model confident of<br/>date and total (≥ 0.90)?"}
   E -- fail --> H["Needs review,<br/>with reasons"]
   F -- yes --> G[Ready to confirm]
   F -- no --> H
@@ -204,7 +204,7 @@ Both use the same model (`qwen3-vl:8b-instruct` via [Ollama](https://ollama.com)
 ¹ Date + merchant + total. Target: ≥ 85%, under 30s per receipt. Full breakdown: [eval/RESULTS.md](eval/RESULTS.md).
 The vision row is the latest run (2026-12-10, all 18 receipts, the current prompt, photos shrunk to 1600 px; the original 7-receipt bake-off scored 95%). The Tesseract row is from the original bake-off. A merchant counts as right if it's the store or the company name (`eval/merchant_aliases.json`). CI re-scores the vision row on every PR.
 
-**Confidence score:** the VAT and total checks miss some misreads (5 of the 11 here, on 5 receipts), so the app also scores how sure the model was of each date and amount. At the chosen threshold, 0.95, all 5 of those receipts go to review, at the cost of 5 of the 10 fully right receipts. Every threshold and misread: [eval/RESULTS.md](eval/RESULTS.md#confidence-score).
+**Confidence score:** the VAT and total checks miss some misreads (5 of the 11 here, on 5 receipts), so the app also scores how sure the model was of each date and amount. A receipt goes to review when its date or total scores under 0.90 (VAT misreads are left to the VAT checks, which catch them): all 5 of those receipts go to review, and none of the 10 fully right ones do. Every threshold and misread: [eval/RESULTS.md](eval/RESULTS.md#confidence-score).
 
 PaddleOCR + LLM was also tried by hand on one receipt: 4/5 fields after tuning, but ~85s per receipt, because PaddleOCR can't use an AMD GPU on Windows.
 
@@ -214,7 +214,7 @@ PaddleOCR + LLM was also tried by hand on one receipt: 4/5 fields after tuning, 
 - **PH receipts have a built-in checksum.** VAT is included in the total, so `vatable sales + VAT = total` and `VAT = total × 12/112`. Checking that flagged every bad Tesseract result and none of the vision results, so the app uses it to send suspicious receipts to review.
 - **Check what the model actually sees.** A phone photo read VAT as `10714` instead of `107.14`, but the same photo sent through Discord read fine. Phones save photos sideways with an EXIF tag saying how to turn them; browsers obey it, Ollama doesn't, so the model was reading the receipt on its side. The app now turns photos upright first (`Extraction/PhotoForModel.cs`). That photo also carried the phone's GPS location, so dataset photos are now stripped of metadata and a test fails on any that has one.
 - **A smaller photo read just as well, twice as fast.** Phone photos are 3060x4080; Ollama turned each into ~4000 image tokens. Shrunk to 1600 px they take ~1900, and the median read went from 9.6s to 4.2s with core accuracy 87% → 89%. Not free: one total that read right at full size (`8443`) now reads as `3443`, though at low confidence, so it goes to review. The phone also shrinks the photo before uploading it (3–4 MB down to a few hundred KB), which was most of the wait when uploading over mobile data.
-- **The model knows when it's guessing, mostly.** Its token probabilities put most misread dates and amounts well below the right ones (most right receipts score 0.98+, most misreads under 0.95), so a low score now sends a receipt to review even when the VAT math adds up. Not always: one wrong date scored 0.999 (that photo now reads right), and one right receipt scored 0.686. The score is the least likely token of each value, not an average, because one shaky digit is the misread that matters.
+- **The model knows when it's guessing, mostly.** Its token probabilities put most misread dates and amounts well below the right ones (most right receipts score 0.98+, most misreads under 0.90), so a low score now sends a receipt to review even when the VAT math adds up. Not always: one wrong date scored 0.999 (that photo now reads right), and one right receipt scored 0.686. The score is the least likely token of each value, not an average, because one shaky digit is the misread that matters.
 - **Prompts are suggestions; code is a rule.** Asking for "centavos exactly as printed" fixed dropped decimals, but the model still ignored a rule about marketplace names. Exact rules belong in code after extraction.
 
 ### Known issues
