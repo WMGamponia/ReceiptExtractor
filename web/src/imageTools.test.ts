@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampPan, clampZoom, fitScale, rotateBy, rotatedSize, zoomAt } from './imageTools'
+import { clampPan, clampZoom, fitScale, fitWithin, MAX_PHOTO_SIDE, rotateBy, rotatedSize, zoomAt } from './imageTools'
 
 const portrait = { width: 3000, height: 4000 } // typical phone photo
 const viewer = { width: 600, height: 800 }
@@ -56,5 +56,17 @@ describe('zoomAt', () => {
 
   it('zooming at the centre does not pan', () => {
     expect(zoomAt({ x: 0, y: 0 }, 1, 3, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 })
+  })
+})
+
+describe('fitWithin', () => {
+  it('shrinks a phone photo to the longest side, keeping its shape', () => {
+    expect(fitWithin({ width: 3060, height: 4080 }, MAX_PHOTO_SIDE)).toEqual({ width: 1200, height: 1600 })
+    expect(fitWithin({ width: 4080, height: 3060 }, MAX_PHOTO_SIDE)).toEqual({ width: 1600, height: 1200 })
+  })
+
+  it('leaves a photo that already fits as it is', () => {
+    const small = { width: 1200, height: 1600 }
+    expect(fitWithin(small, MAX_PHOTO_SIDE)).toBe(small)
   })
 })
