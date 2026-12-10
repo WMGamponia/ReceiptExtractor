@@ -84,20 +84,24 @@ describe('createLiveReader', () => {
     expect(body.get('file')).toBeInstanceOf(File)
   })
 
-  it('sends photos one at a time', async () => {
+  it('sends the next photo while one is read, but no more than two at once', async () => {
     const answers: Array<() => void> = []
     const fetchFn = vi.fn<typeof fetch>(() => new Promise<Response>((resolve) => answers.push(() => resolve(json(200, READING)))))
     const live = createLiveReader(BASE, fetchFn)!
+    const started: number[] = []
 
-    const reads = [live.read(photo(), () => true), live.read(photo(), () => true), live.read(photo(), () => true)]
+    const reads = [1, 2, 3, 4].map((n) => live.read(photo(), () => (started.push(n), true)))
 
-    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(1))
-    answers.shift()!()
     await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(fetchFn).toHaveBeenCalledTimes(2) // the PC's line is shared: a batch takes two places, not all of them
     answers.shift()!()
     await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(3))
     answers.shift()!()
-    expect(await Promise.all(reads)).toHaveLength(3)
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(4))
+    answers.splice(0).forEach((answer) => answer())
+    expect(await Promise.all(reads)).toHaveLength(4)
+    expect(started).toEqual([1, 2, 3, 4]) // in the order they were picked
   })
 
   it('refuses a photo over 15 MB without sending it', async () => {
@@ -207,12 +211,15 @@ describe('createLiveReader', () => {
       .fn<typeof fetch>()
       .mockImplementationOnce(async () => json(503, { detail: "The author's PC is busy; try again in a minute." }))
       .mockImplementationOnce(async () => json(200, READING))
+      .mockImplementationOnce(async () => json(200, READING))
     const live = createLiveReader(BASE, fetchFn)!
 
     const first = live.read(photo(), () => true)
     const second = live.read(photo(), () => true)
+    const third = live.read(photo(), () => true)
 
     await expect(first).rejects.toThrow('busy')
     expect(await second).not.toBeNull()
+    expect(await third).not.toBeNull()
   })
 })

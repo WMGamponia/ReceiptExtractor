@@ -44,8 +44,7 @@ export interface LiveReader {
   /** The author's PC, if it's reading photos right now; null when it isn't. Remembered for 30 seconds. */
   status(): Promise<LiveStatus | null>
   /**
-   * Waits for this photo's turn (one at a time, so a visitor's batch takes one place in the PC's line), calls
-   * `onStart` and sends it (with `hints` for Re-extract). `onStart` returning false skips it (null). Errors carry a
+   * Waits for this photo's turn (at most IN_FLIGHT at once, in the order picked), calls `onStart` and sends it (with `hints` for Re-extract). `onStart` returning false skips it (null). Errors carry a
    * message for the visitor.
    */
   read(file: File, onStart: () => boolean, hints?: LiveHints): Promise<LiveAnswer | null>
@@ -57,6 +56,13 @@ export const WENT_OFFLINE = "The author's PC went offline; try again later."
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024
 const TOO_BIG = 'File must be between 1 byte and 15 MB.' // the service's own message
+
+/**
+ * Photos of one visitor's batch sent at once: one being read, the next already uploaded and waiting, so the PC starts
+ * it as soon as the first is done instead of waiting for the phone to upload it. Not more: the PC's line is shared by
+ * every visitor and holds LiveDemo:MaxWaiting (3) + 1; anything past that is told the PC is busy.
+ */
+const IN_FLIGHT = 2
 
 const STATUS_TIMEOUT_MS = 3000
 const STATUS_CACHE_MS = 30_000
@@ -75,7 +81,16 @@ export function createLiveReader(
   if (!baseUrl) return undefined
   const base = baseUrl.replace(/\/+$/, '')
   let cached: { at: number; value: LiveStatus | null } | undefined
-  let line: Promise<unknown> = Promise.resolve()
+  let sending = 0
+  const waiting: Array<() => void> = [] // photos waiting for a free place, oldest first
+
+  const takePlace = () =>
+    sending < IN_FLIGHT ? (sending++, Promise.resolve()) : new Promise<void>((resolve) => waiting.push(resolve))
+  const freePlace = () => {
+    const next = waiting.shift()
+    if (next) next() // the place passes straight on
+    else sending--
+  }
 
   const remember = (value: LiveStatus | null) => {
     cached = { at: Date.now(), value }
@@ -114,10 +129,13 @@ export function createLiveReader(
     }
   }
 
-  function read(file: File, onStart: () => boolean, hints?: LiveHints): Promise<LiveAnswer | null> {
-    const turn = line.then(() => (onStart() ? send(file, hints) : null))
-    line = turn.catch(() => undefined) // a failed read doesn't hold up the next one
-    return turn
+  async function read(file: File, onStart: () => boolean, hints?: LiveHints): Promise<LiveAnswer | null> {
+    await takePlace()
+    try {
+      return onStart() ? await send(file, hints) : null
+    } finally {
+      freePlace() // a failed read doesn't hold up the next one
+    }
   }
 
   async function ask(question: string, receipts: LiveReceipt[], today: string, signal?: AbortSignal): Promise<AnalystAnswer> {
