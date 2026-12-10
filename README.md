@@ -10,7 +10,7 @@ Snap or upload a Philippine receipt, get a clean record, and see where your mone
 
 > **Status:** works end to end, from photo to reviewed receipt to spending summary, plus an [AI analyst](#ai-analyst) that answers spending questions in English, Filipino or Taglish and shows the SQL behind every answer. Ships as Docker, a Windows exe and a demo site; see the [roadmap](ROADMAP.md).
 >
-> _Last updated: 2026-12-05_
+> _Last updated: 2026-12-10_
 
 **Stack:** ASP.NET Core (.NET 10) · EF Core + SQLite · Ollama (`qwen3-vl:8b-instruct`, `qwen3:14b`) · xUnit · React + TypeScript PWA (Vite) · Python for the extraction and analyst evals
 
@@ -53,13 +53,13 @@ cd ReceiptExtractor
 docker compose up --build
 ```
 
-After a few minutes' first build (~1 GB download), open **http://localhost:5080**: every screen, with 18 real receipts (personal details painted over) waiting for review and 40 made-up ones on the Spending page. Reading **your own** photos also needs the AI model, a 6 GB download that reads a receipt in ~10–20s on a supported GPU and takes minutes on a CPU. Step-by-step guides, including troubleshooting: [Windows](docs/install/windows.md) · [Linux](docs/install/linux.md), then [NVIDIA GPU](docs/install/nvidia-gpu.md) · [AMD GPU](docs/install/amd-gpu.md).
+After a few minutes' first build (~1 GB download), open **http://localhost:5080**: every screen, with 18 real receipts (personal details painted over) waiting for review and 40 made-up ones on the Spending page. Reading **your own** photos also needs the AI model, a 6 GB download that reads a receipt in ~5–15s on a supported GPU and takes minutes on a CPU. Step-by-step guides, including troubleshooting: [Windows](docs/install/windows.md) · [Linux](docs/install/linux.md), then [NVIDIA GPU](docs/install/nvidia-gpu.md) · [AMD GPU](docs/install/amd-gpu.md).
 
 ### Limitations
 
-- **The AI model needs a capable GPU.** Receipts take ~10–20s each on a desktop GPU (tested on an AMD RX 9070 XT) and **minutes on a CPU**. Running the model on a cloud service would drop this requirement, but receipt photos would leave your machine; it's an idea for later, not built.
+- **The AI model needs a capable GPU.** Receipts take ~5–15s each on a desktop GPU (tested on an AMD RX 9070 XT) and **minutes on a CPU**. Running the model on a cloud service would drop this requirement, but receipt photos would leave your machine; it's an idea for later, not built.
 - **Built for Philippine receipts:** peso amounts, 12% VAT included in the total, BIR-style receipts. JPG and PNG photos only (no PDFs or HEIC).
-- **The model makes mistakes:** 87% of dates, merchants and totals are right on the 18 labeled receipts (a small sample; see [Known issues](#known-issues)). That's why every receipt goes through a review screen, and suspicious ones are flagged.
+- **The model makes mistakes:** 89% of dates, merchants and totals are right on the 18 labeled receipts (a small sample; see [Known issues](#known-issues)). That's why every receipt goes through a review screen, and suspicious ones are flagged.
 - **The analyst only knows receipt totals,** not line items: "how much did I spend on rice?" gets a polite "I can't answer that". More in [AI analyst](#ai-analyst).
 - **One user, no logins.** Anyone who can reach port 5080 sees every receipt, so don't expose it to the internet.
 - **Installing it as a phone app needs HTTPS**, which the local app doesn't have. Opening it in the phone's browser on the same Wi-Fi works.
@@ -198,13 +198,13 @@ Both use the same model (`qwen3-vl:8b-instruct` via [Ollama](https://ollama.com)
 
 | Approach | Merchant | Date | Total | VAT | Core accuracy¹ | Median | Slowest |
 |---|---|---|---|---|---|---|---|
-| **Vision model** | 100% | 72% | 89% | 89% | **87%** ✅ | 9.6s | 18.9s |
+| **Vision model** | 100% | 78% | 89% | 89% | **89%** ✅ | 4.2s | 13.2s |
 | Tesseract + LLM | 29% | 0% | 29% | 43% | 19% ❌ | 1.5s | 2.0s |
 
 ¹ Date + merchant + total. Target: ≥ 85%, under 30s per receipt. Full breakdown: [eval/RESULTS.md](eval/RESULTS.md).
-The vision row is the latest run (2026-11-24, all 18 receipts, the current prompt; the original 7-receipt bake-off scored 95%). The Tesseract row is from the original bake-off. A merchant counts as right if it's the store or the company name (`eval/merchant_aliases.json`). CI re-scores the vision row on every PR.
+The vision row is the latest run (2026-12-10, all 18 receipts, the current prompt, photos shrunk to 1600 px; the original 7-receipt bake-off scored 95%). The Tesseract row is from the original bake-off. A merchant counts as right if it's the store or the company name (`eval/merchant_aliases.json`). CI re-scores the vision row on every PR.
 
-**Confidence score:** the VAT and total checks miss some misreads (3 of the 14 here, on 3 receipts), so the app also scores how sure the model was of each date and amount. At the chosen threshold, 0.95, all 3 of those receipts go to review, at the cost of 3 of the 11 fully right receipts. Every threshold and misread: [eval/RESULTS.md](eval/RESULTS.md#confidence-score).
+**Confidence score:** the VAT and total checks miss some misreads (5 of the 11 here, on 5 receipts), so the app also scores how sure the model was of each date and amount. At the chosen threshold, 0.95, all 5 of those receipts go to review, at the cost of 5 of the 10 fully right receipts. Every threshold and misread: [eval/RESULTS.md](eval/RESULTS.md#confidence-score).
 
 PaddleOCR + LLM was also tried by hand on one receipt: 4/5 fields after tuning, but ~85s per receipt, because PaddleOCR can't use an AMD GPU on Windows.
 
@@ -212,14 +212,15 @@ PaddleOCR + LLM was also tried by hand on one receipt: 4/5 fields after tuning, 
 
 - **Plain OCR breaks on real-world receipts.** Tesseract returned almost nothing on 3 of 7 receipts (rotated, faded, low contrast), and it can't read stylized logos, so the store name often never reaches the LLM.
 - **PH receipts have a built-in checksum.** VAT is included in the total, so `vatable sales + VAT = total` and `VAT = total × 12/112`. Checking that flagged every bad Tesseract result and none of the vision results, so the app uses it to send suspicious receipts to review.
-- **Check what the model actually sees.** A phone photo read VAT as `10714` instead of `107.14`, but the same photo sent through Discord read fine. Phones save photos sideways with an EXIF tag saying how to turn them; browsers obey it, Ollama doesn't, so the model was reading the receipt on its side. The app now turns photos upright first (`Extraction/PhotoOrientation.cs`). That photo also carried the phone's GPS location, so dataset photos are now stripped of metadata and a test fails on any that has one.
+- **Check what the model actually sees.** A phone photo read VAT as `10714` instead of `107.14`, but the same photo sent through Discord read fine. Phones save photos sideways with an EXIF tag saying how to turn them; browsers obey it, Ollama doesn't, so the model was reading the receipt on its side. The app now turns photos upright first (`Extraction/PhotoForModel.cs`). That photo also carried the phone's GPS location, so dataset photos are now stripped of metadata and a test fails on any that has one.
+- **A smaller photo read just as well, twice as fast.** Phone photos are 3060x4080; Ollama turned each into ~4000 image tokens. Shrunk to 1600 px they take ~1900, and the median read went from 9.6s to 4.2s with core accuracy 87% → 89%. Not free: one total that read right at full size (`8443`) now reads as `3443`, though at low confidence, so it goes to review. The phone also shrinks the photo before uploading it (3–4 MB down to a few hundred KB), which was most of the wait when uploading over mobile data.
 - **The model knows when it's guessing, mostly.** Its token probabilities put most misread dates and amounts well below the right ones (most right receipts score 0.98+, most misreads under 0.95), so a low score now sends a receipt to review even when the VAT math adds up. Not always: one wrong date scored 0.999 (that photo now reads right), and one right receipt scored 0.686. The score is the least likely token of each value, not an average, because one shaky digit is the misread that matters.
 - **Prompts are suggestions; code is a rule.** Asking for "centavos exactly as printed" fixed dropped decimals, but the model still ignored a rule about marketplace names. Exact rules belong in code after extraction.
 
 ### Known issues
 
-- **Accuracy is just above the target.** Core accuracy is 87% (47 of 54) against the 85% target, so a prompt change that costs two fields will fail CI.
-- **Where it's wrong:** dates on 5 receipts (mostly handwritten; day and month swapped on one), two handwritten totals (`2259.09` read as `2259.89`, an overwritten `750` as `740`), and the VAT split on two receipts (the VAT check flags both). Each miss is listed in [eval/RESULTS.md](eval/RESULTS.md).
+- **Accuracy is just above the target.** Core accuracy is 89% (48 of 54) against the 85% target, so a prompt change that costs two fields will fail CI.
+- **Where it's wrong:** dates on 4 receipts (mostly handwritten), two totals (`8443` read as `3443`, a handwritten, overwritten `750` as `740`), and the VAT split on two receipts (the VAT check flags both). Each miss is listed in [eval/RESULTS.md](eval/RESULTS.md).
 - **Decimal points in small VAT tables.** On a receipt with a Net / VAT / Gross table (not in the dataset yet), the model read `125.13` as `125` or `12513` depending on the image size. A prompt line ("Keep the decimal point") fixed it at every size, but a new layout could bring it back; the VAT check flags it when it does.
 - **Small sample.** 18 receipts; three have a discount and two a service charge, all restaurants. The dataset is growing toward 30–50.
 

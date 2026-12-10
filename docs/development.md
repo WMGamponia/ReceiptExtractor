@@ -278,7 +278,7 @@ scripts/         pull-model.ps1 / pull-model.sh: download the vision model into 
                  LiveDemoLauncher/: LiveDemo.exe, a window that runs live-demo.ps1 -Controlled (not in the solution)
 src/ReceiptExtractor.Api/
   Endpoints/     HTTP endpoints (upload, status, confirm, retry, delete; AnalystEndpoints: ask + usage)
-  Extraction/    Ollama client (turns sideways photos upright first), background queue + worker, confidence score + gate
+  Extraction/    Ollama client (turns sideways photos upright and shrinks them to 1600 px first), background queue + worker, confidence score + gate
   Validation/    VAT math, date checks, merchant clean-up
   Data/          EF Core entity + DbContext (SQLite)
   Summaries/     period math (ISO weeks, calendar quarters) + GET /api/summary
@@ -317,7 +317,7 @@ eval/
   confidence.py            confidence score from token probabilities (same rules as ConfidenceScorer.cs)
   calibrate_confidence.py  how well each MinConfidence threshold separates right reads from misreads
   test_scoring.py          tests for the scoring rules
-  test_upright.py          tests for turning sideways photos upright (needs Pillow)
+  test_upright.py          tests for turning sideways photos upright and shrinking big ones (needs Pillow)
   photo_metadata.py        strips GPS and other metadata from dataset photos (keeps the orientation)
   test_photo_metadata.py   fails if a dataset photo has a GPS location
   model_outputs/           extracted fields per receipt (committed; no OCR text)

@@ -17,6 +17,8 @@ Keep ROADMAP.md checkboxes in sync too.
 - Merchant: store name or company name both count; equivalents in `eval/merchant_aliases.json`.
 - Backend: ASP.NET Core (.NET 10) minimal APIs in `src/ReceiptExtractor.Api`, EF Core + SQLite, xUnit tests in `tests/`.
   The extraction prompt lives in both `OllamaExtractor.Prompt` and `eval/try_vision.py` — keep them in sync.
+  Photos are shrunk to 1600 px on the longest side before the model reads them: `PhotoForModel.MaxSide`, `MAX_SIDE` in
+  `eval/try_vision.py` and `MAX_PHOTO_SIDE` in `web/src/imageTools.ts` (the phone shrinks before uploading); SyncTests.
   (User hints for "re-extract with my changes" are appended at runtime by `Extraction/UserHints.cs`; API and the live
   demo's `hints` form field only. `ReextractRequest.Check` holds the rules for both.)
 - Frontend: React + TypeScript + Vite PWA in `web/`; dev server proxies `/api` to the API on :5036.
