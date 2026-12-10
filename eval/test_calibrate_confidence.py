@@ -5,12 +5,12 @@ import unittest
 from calibrate_confidence import suggest
 
 
-def receipt(overall, wrong=(), fields=None, checks_flag=False):
-    return {"name": "r", "overall": overall, "fields": fields or {}, "wrong": list(wrong), "checks_flag": checks_flag}
+def receipt(gate, wrong=(), fields=None, checks_flag=False):
+    return {"name": "r", "gate": gate, "fields": fields or {}, "wrong": list(wrong), "checks_flag": checks_flag}
 
 
 class SuggestTests(unittest.TestCase):
-    def test_a_receipt_counts_once_its_lowest_field_is_under_the_threshold(self):
+    def test_a_receipt_counts_once_its_date_or_total_is_under_the_threshold(self):
         # The misread date scores 0.96, but the receipt's total scores 0.90: at 0.95 it already goes to review.
         data = [receipt(0.90, wrong=["date"], fields={"date": 0.96, "total": 0.90}), receipt(0.99), receipt(0.98)]
         self.assertEqual(suggest(data, [0.95, 0.97]), 0.95)
