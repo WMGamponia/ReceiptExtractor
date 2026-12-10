@@ -27,21 +27,23 @@ VAT-check flags = results whose VAT breakdown doesn't add up (would be sent to r
 
 ## Confidence score
 
-From `python eval/calibrate_confidence.py` (2026-12-10, same 18 receipts, re-run after photos were capped at 1600 px).
-A field's confidence is the probability of its least likely token; a receipt's is its lowest field (`ConfidenceScorer.cs`).
+From `python eval/calibrate_confidence.py` (2026-12-10, same 18 receipts, photos capped at 1600 px).
+A field's confidence is the probability of its least likely token (`ConfidenceScorer.cs`). Only the date and total
+decide review: a receipt goes to Needs review when either scores under the threshold (`ConfidenceGate.GatedFields`).
+The VAT fields are left to the VAT checks. "Misreads caught" counts misread fields whose receipt goes to review.
 11 fields were misread, 5 of them on receipts the VAT/total checks didn't flag; 10 receipts were read fully right.
 
 | Threshold | Misreads caught | Missed by checks, caught | Receipts the checks pass, sent to review | Right receipts flagged |
 |---|---|---|---|---|
 | 0.50 | 0/11 | 0/5 | 0/5 | 0/10 |
-| 0.60 | 2/11 | 1/5 | 2/5 | 0/10 |
-| 0.70 | 4/11 | 2/5 | 3/5 | 1/10 |
-| 0.80 | 7/11 | 4/5 | 4/5 | 2/10 |
-| 0.85 | 8/11 | 4/5 | 4/5 | 2/10 |
-| 0.90 | 8/11 | 4/5 | 5/5 | 2/10 |
-| **0.95** | **10/11** | **5/5** | **5/5** | **5/10** |
-| 0.97 | 10/11 | 5/5 | 5/5 | 5/10 |
-| 0.99 | 11/11 | 5/5 | 5/5 | 6/10 |
+| 0.60 | 1/11 | 1/5 | 1/5 | 0/10 |
+| 0.70 | 4/11 | 3/5 | 3/5 | 0/10 |
+| 0.80 | 5/11 | 4/5 | 4/5 | 0/10 |
+| 0.85 | 8/11 | 4/5 | 4/5 | 0/10 |
+| **0.90** | **9/11** | **5/5** | **5/5** | **0/10** |
+| 0.95 | 9/11 | 5/5 | 5/5 | 1/10 |
+| 0.97 | 9/11 | 5/5 | 5/5 | 1/10 |
+| 0.99 | 11/11 | 5/5 | 5/5 | 1/10 |
 
 Misread fields and their confidence:
 
@@ -59,20 +61,15 @@ Misread fields and their confidence:
 | 0.938 | 20260928_TRI-JMarketing | total | no |
 | 0.976 | 20260821_BarbecueHouse | vat_amount | yes |
 
-**Chosen: `Ollama:MinConfidence` = 0.95**, picked on the first calibration run (before the redaction), where it was the
-script's suggestion: at 0.95 all 4 receipts with a misread the checks missed went to review, and 0.97 would have sent right
-receipts to review (the app scores a little lower than the eval: its prompt also asks for the category).
+**Chosen: `Ollama:MinConfidence` = 0.90, on the date and total only** (2026-12-10; the script's suggestion). Before, the
+gate looked at every scored field at 0.95: it also sent all 5 check-missed receipts to review, but flagged 5 of the 10
+right receipts too, all for a shaky VAT field. The VAT checks already catch VAT misreads (every VAT misread above was
+flagged by them), so those scores now only mark the field on the review page. TRI-J's wrong total (0.938) still goes to
+review because its date scored under 0.90. Gating on the total alone would have let 3 of the 5 through (two dates and
+that total). It's 18 receipts and a perfect fit is partly luck: re-pick it when more receipts are labeled.
 
-After the redaction the script suggests 0.90: 0.90 and 0.95 both send all 3 such receipts to review (the gate looks at a
-receipt's lowest field, and WCSI's 0.959 date sits on the same receipt as an 0.876 field), but 0.95 also flags SR Membership,
-read fully right at 0.948, and Lazada, read fully right at 0.923 (it scored 0.983 until its tracking number was
-painted over, so covering part of a photo can shake the model's confidence in a field it still reads right). The other flagged right receipt (Flyquip) scored 0.686. Kept at 0.95 for now; re-pick it when more
-receipts are labeled. The confidently wrong SR Membership date (0.999) from the first run is read right now.
-
-Photos capped at 1600 px (2026-12-10; the earlier runs sent the full 3060x4080 photo): the median read went from 9.6 s to
-4.2 s and core accuracy from 87% to 89% (14 misreads to 11). Not all better: Lazada's total is now read as 3443 for 8443
-(confidence 0.657, so it goes to review). The script again suggests 0.90, which sends the same 5 receipts to review
-and flags 2 right receipts instead of 5; kept at 0.95 until more receipts are labeled, as above.
+History: 0.95 was the first calibration's pick (all fields), and it was kept through the photo redaction and the 1600 px
+change even though the script suggested 0.90 each time, because it then flagged right receipts at either value.
 
 Asking Ollama for token probabilities added about 0.2 s per receipt (measured with and without). The timings in
 `model_outputs/` are from a fresh run of all 18 receipts on an idle GPU.

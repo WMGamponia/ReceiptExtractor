@@ -13,8 +13,8 @@ public sealed class OllamaOptions
     public string Model { get; set; } = "qwen3-vl:8b-instruct";
     public string KeepAlive { get; set; } = "10m";   // keep the model loaded between receipts
     public int ContextLength { get; set; } = 8192;   // the image alone can take ~4000 tokens
-    /// <summary>Below this confidence a receipt goes to Needs review (eval/RESULTS.md). 0 = off. Same value in appsettings.json and demoApi.ts.</summary>
-    public double MinConfidence { get; set; } = 0.95;
+    /// <summary>A date or total below this confidence sends a receipt to Needs review (eval/RESULTS.md). 0 = off. Same value in appsettings.json and demoApi.ts.</summary>
+    public double MinConfidence { get; set; } = 0.9;
 }
 
 public sealed record ExtractionResult(ReceiptFields Fields, string? Category, string ModelOutput, Confidence? Confidence = null);
