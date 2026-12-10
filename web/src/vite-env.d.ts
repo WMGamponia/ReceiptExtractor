@@ -5,5 +5,5 @@ interface ImportMetaEnv {
   readonly VITE_LIVE_URL?: string
 }
 
-/** Year.Month.Day.X, from git when the app was built (web/version.ts); null when it couldn't be told. */
+/** YY.M.D.X (26.8.1.1), from git when the app was built (web/version.ts); null when it couldn't be told. */
 declare const __APP_VERSION__: string | null

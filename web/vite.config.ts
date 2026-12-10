@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { appVersion } from './version.ts'
 
 export default defineConfig({
-  // Year.Month.Day.X for the footer (version.ts); null when it can't be told.
+  // YY.M.D.X for the footer (version.ts); null when it can't be told.
   define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
