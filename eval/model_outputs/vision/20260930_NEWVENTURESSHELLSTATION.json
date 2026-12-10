@@ -1,5 +1,5 @@
 {
-  "key": "cb6b888207c8e631",
+  "key": "64e5d9b8c173a69c",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
     "merchant": "NEW VENTURES SHELL STATION",
@@ -11,15 +11,15 @@
     "discount": 0.0,
     "service_charge": 0.0
   },
-  "seconds": 10.05,
+  "seconds": 4.42,
   "confidence": {
-    "overall": 0.988,
+    "overall": 0.991,
     "fields": {
       "date": 1.0,
       "total": 0.999,
       "vat_amount": 1.0,
       "vatable_sales": 1.0,
-      "vat_exempt_sales": 0.988,
+      "vat_exempt_sales": 0.991,
       "discount": 1.0,
       "service_charge": 1.0
     }

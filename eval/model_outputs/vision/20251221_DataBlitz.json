@@ -1,5 +1,5 @@
 {
-  "key": "e67e8c50ab2ee99a",
+  "key": "b86fc8fc3f413dd1",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
     "merchant": "DATA BLITZ",
@@ -11,14 +11,14 @@
     "discount": 0.0,
     "service_charge": 0.0
   },
-  "seconds": 9.52,
+  "seconds": 4.19,
   "confidence": {
-    "overall": 0.999,
+    "overall": 0.942,
     "fields": {
       "date": 1.0,
       "total": 1.0,
-      "vat_amount": 0.999,
-      "vatable_sales": 1.0,
+      "vat_amount": 1.0,
+      "vatable_sales": 0.942,
       "vat_exempt_sales": 1.0,
       "discount": 1.0,
       "service_charge": 1.0

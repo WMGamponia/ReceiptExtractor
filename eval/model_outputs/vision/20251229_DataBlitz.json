@@ -1,5 +1,5 @@
 {
-  "key": "0f8e2c336b5c38b5",
+  "key": "89ce37135b9550fc",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
     "merchant": "DATA BLITZ",
@@ -11,7 +11,7 @@
     "discount": 0.0,
     "service_charge": 0.0
   },
-  "seconds": 9.52,
+  "seconds": 4.11,
   "confidence": {
     "overall": 1.0,
     "fields": {

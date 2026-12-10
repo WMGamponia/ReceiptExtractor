@@ -1,25 +1,25 @@
 {
-  "key": "b9f8b399dc7dc855",
+  "key": "8c2f0be227c00856",
   "model": "qwen3-vl:8b-instruct",
   "prediction": {
-    "merchant": "LAZADA Edifier",
+    "merchant": "LAZADA EDIFIER",
     "date": "2023-12-09",
-    "total": 8443.0,
+    "total": 3443.0,
     "vat_amount": 0.0,
     "vatable_sales": 0.0,
     "vat_exempt_sales": 0.0,
     "discount": 0.0,
     "service_charge": 0.0
   },
-  "seconds": 18.91,
+  "seconds": 13.18,
   "confidence": {
-    "overall": 0.923,
+    "overall": 0.567,
     "fields": {
-      "date": 1.0,
-      "total": 0.923,
-      "vat_amount": 1.0,
-      "vatable_sales": 0.956,
-      "vat_exempt_sales": 0.994,
+      "date": 0.686,
+      "total": 0.657,
+      "vat_amount": 0.821,
+      "vatable_sales": 0.567,
+      "vat_exempt_sales": 0.983,
       "discount": 1.0,
       "service_charge": 1.0
     }
