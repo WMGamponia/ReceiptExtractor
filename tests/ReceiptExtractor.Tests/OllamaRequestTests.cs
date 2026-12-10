@@ -85,7 +85,7 @@ public sealed class OllamaRequestTests
         await extractor.ExtractAsync(sideways, [], CancellationToken.None);
 
         Assert.DoesNotContain(Convert.ToBase64String(sideways), handler.Body);
-        Assert.Contains(Convert.ToBase64String(PhotoOrientation.Upright(sideways)), handler.Body);
+        Assert.Contains(Convert.ToBase64String(PhotoForModel.Prepare(sideways)), handler.Body);
     }
 
     [Fact]
