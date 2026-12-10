@@ -39,7 +39,8 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        {IS_DEMO ? <DemoFooter /> : "Runs entirely on your computer — receipts never leave it."}
+        <p>{IS_DEMO ? <DemoFooter /> : "Runs entirely on your computer — receipts never leave it."}</p>
+        {__APP_VERSION__ && <p className="app-version">Version {__APP_VERSION__}</p>}
       </footer>
     </BrowserRouter>
   )

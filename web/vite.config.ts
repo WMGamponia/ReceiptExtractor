@@ -2,8 +2,11 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { appVersion } from './version.ts'
 
 export default defineConfig({
+  // Year.Month.Day.X for the footer (version.ts); null when it can't be told.
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
     // Makes the app installable ("Add to Home Screen") and caches the app shell for fast loads.

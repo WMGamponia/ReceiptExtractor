@@ -305,6 +305,7 @@ web/
   src/demo/      demo site (npm run build:demo): in-browser stand-in for the API, made-up data, the analyst's
                  example answers (analystAnswers.ts)
   public/demo/   synthetic receipt images for the demo site
+  version.ts     the footer's version, Year.Month.Day.X, from git at build time (APP_VERSION overrides)
 datasets/
   labels/        receipt images
   receipts/      hand-labeled ground truth (one JSON per image)
